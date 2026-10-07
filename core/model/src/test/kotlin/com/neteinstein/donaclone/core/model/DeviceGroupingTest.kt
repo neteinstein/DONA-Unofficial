@@ -348,4 +348,17 @@ class DeviceGroupingTest {
         assertTrue(!isDeviceOpenOrOn(Device.Dimmer(id = 1, name = "n", percentage = 0)))
         assertTrue(!isDeviceOpenOrOn(Device.Pulse(id = 1, name = "n", kind = PulseKind.UNKNOWN)))
     }
+
+    @Test
+    fun `actionDirectionOf reads a relay's direction off its name prefix`() {
+        assertEquals(MotionDirection.OPENING, actionDirectionOf("Abrir Portão Garagem"))
+        assertEquals(MotionDirection.OPENING, actionDirectionOf("Abertura portão garagem"))
+        assertEquals(MotionDirection.OPENING, actionDirectionOf("Open Garage Door"))
+        assertEquals(MotionDirection.CLOSING, actionDirectionOf("Fechar Estore Sala"))
+        assertEquals(MotionDirection.CLOSING, actionDirectionOf("Close Garage Door"))
+        assertNull(actionDirectionOf("Garagem"))
+        assertNull(actionDirectionOf("Sensor Garagem"))
+        // A toggle has no fixed direction: each press does the opposite of the last.
+        assertNull(actionDirectionOf("On/Off Garagem"))
+    }
 }

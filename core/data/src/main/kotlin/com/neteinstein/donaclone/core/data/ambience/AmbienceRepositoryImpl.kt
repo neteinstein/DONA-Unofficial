@@ -19,7 +19,9 @@ import com.neteinstein.donaclone.core.network.dto.AmbienceDto
 import com.neteinstein.donaclone.core.network.dto.ConditionDto
 import com.neteinstein.donaclone.core.network.dto.TriggerDto
 import com.neteinstein.donaclone.core.network.socket.DomotalkException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -93,6 +95,15 @@ class AmbienceRepositoryImpl(
         val raw = cachedRaw(id) ?: return unreadAmbienceError(id)
         return donaResultCatching { api.sendAmbienceAction(raw, run) }
     }
+
+    /** Keeps both caches current as pushes arrive, so a stop sent mid-run carries the object the
+     * hub last described rather than the one read before the run started. */
+    override fun observeAmbienceUpdates(): Flow<Ambience> =
+        api.observeAmbienceUpdates().map { snapshot ->
+            rawAmbienceCache[snapshot.ambience.id] = snapshot.raw
+            ambienceCache[snapshot.ambience.id] = snapshot.ambience
+            snapshot.ambience.toDomain()
+        }
 
     override suspend fun createAmbience(
         name: String,

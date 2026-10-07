@@ -36,4 +36,15 @@ class TriggerAmbienceUseCaseTest {
 
             coVerify { repository.triggerAmbience(2, run = false) }
         }
+
+    @Test
+    fun `a run the caller already shows running is stopped, even before the hub reports it playing`() =
+        runTest {
+            val ambience = Ambience(id = 3, name = "Leaving home", isPlaying = false, enabled = true)
+            coEvery { repository.triggerAmbience(3, run = false) } returns DonaResult.Success(Unit)
+
+            useCase(ambience, isRunning = true)
+
+            coVerify { repository.triggerAmbience(3, run = false) }
+        }
 }

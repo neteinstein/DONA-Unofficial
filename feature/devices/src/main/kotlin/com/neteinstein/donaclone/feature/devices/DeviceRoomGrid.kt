@@ -52,6 +52,7 @@ import com.neteinstein.donaclone.core.designsystem.component.DeviceGridTile
 import com.neteinstein.donaclone.core.designsystem.component.DeviceTileVisualState
 import com.neteinstein.donaclone.core.model.Device
 import com.neteinstein.donaclone.core.model.DeviceDisplayItem
+import com.neteinstein.donaclone.core.model.DeviceMotion
 import com.neteinstein.donaclone.core.model.Division
 import kotlin.math.abs
 
@@ -72,6 +73,7 @@ internal fun DeviceRoomGrid(
     roomsById: Map<Int, Division>,
     collapsedRoomIds: Set<Int>,
     recentlyFiredDeviceIds: Set<Int>,
+    motions: Map<Int, DeviceMotion>,
     onOpenDeviceDetail: (Int) -> Unit,
     onToggleBinaryOutput: (Device.BinaryOutput) -> Unit,
     onFirePulse: (Device.Pulse) -> Unit,
@@ -182,6 +184,7 @@ internal fun DeviceRoomGrid(
                         DeviceCell(
                             item = displayItem,
                             recentlyFired = displayItem.primary.id in recentlyFiredDeviceIds,
+                            motion = motions[displayItem.primary.id],
                             onOpenDeviceDetail = onOpenDeviceDetail,
                             onToggleBinaryOutput = onToggleBinaryOutput,
                             onFirePulse = onFirePulse,
@@ -305,6 +308,7 @@ private fun DropIndicator(visible: Boolean) {
 private fun DeviceCell(
     item: DeviceDisplayItem,
     recentlyFired: Boolean,
+    motion: DeviceMotion?,
     onOpenDeviceDetail: (Int) -> Unit,
     onToggleBinaryOutput: (Device.BinaryOutput) -> Unit,
     onFirePulse: (Device.Pulse) -> Unit,
@@ -355,5 +359,6 @@ private fun DeviceCell(
         visualState = visualState,
         onClick = onClick,
         onLongClick = { onOpenDeviceDetail(device.id) },
+        motion = motion,
     )
 }

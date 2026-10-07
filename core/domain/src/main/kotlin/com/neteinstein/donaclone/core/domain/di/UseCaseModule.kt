@@ -10,6 +10,7 @@ import com.neteinstein.donaclone.core.domain.usecase.DeleteHouseUseCase
 import com.neteinstein.donaclone.core.domain.usecase.DeleteUserUseCase
 import com.neteinstein.donaclone.core.domain.usecase.DiscoverHousesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.DownloadUpdateUseCase
+import com.neteinstein.donaclone.core.domain.usecase.EstimateAmbienceRunTimeUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetActiveHouseUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetAmbiencesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetAuditLogUseCase
@@ -23,6 +24,7 @@ import com.neteinstein.donaclone.core.domain.usecase.InstallUpdateUseCase
 import com.neteinstein.donaclone.core.domain.usecase.LoginUseCase
 import com.neteinstein.donaclone.core.domain.usecase.LogoutUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveActionConfirmationEnabledUseCase
+import com.neteinstein.donaclone.core.domain.usecase.ObserveAmbienceUpdatesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveBiometricEnabledUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveConnectivityUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveDebugModeUseCase
@@ -79,6 +81,8 @@ val useCaseModule =
         factoryOf(::GetAmbiencesUseCase)
         factoryOf(::GetAutomationDetailUseCase)
         factoryOf(::TriggerAmbienceUseCase)
+        factoryOf(::ObserveAmbienceUpdatesUseCase)
+        factoryOf(::EstimateAmbienceRunTimeUseCase)
         factoryOf(::SaveAutomationUseCase)
         factoryOf(::DeleteAutomationUseCase)
 

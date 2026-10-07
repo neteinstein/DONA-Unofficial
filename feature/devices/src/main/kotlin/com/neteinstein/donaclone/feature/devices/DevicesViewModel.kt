@@ -2,6 +2,7 @@ package com.neteinstein.donaclone.feature.devices
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.neteinstein.donaclone.core.common.Clock
 import com.neteinstein.donaclone.core.common.DonaResult
 import com.neteinstein.donaclone.core.domain.usecase.GetCurrentSessionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetDevicesUseCase
@@ -16,13 +17,20 @@ import com.neteinstein.donaclone.core.domain.usecase.SetRoomsExpandedByDefaultUs
 import com.neteinstein.donaclone.core.model.Device
 import com.neteinstein.donaclone.core.model.DeviceCommand
 import com.neteinstein.donaclone.core.model.DeviceDisplayItem
+import com.neteinstein.donaclone.core.model.DeviceMotion
 import com.neteinstein.donaclone.core.model.DeviceUpdate
 import com.neteinstein.donaclone.core.model.Division
+import com.neteinstein.donaclone.core.model.FALLBACK_TRAVEL_MILLIS
+import com.neteinstein.donaclone.core.model.MotionDirection
+import com.neteinstein.donaclone.core.model.PulseKind
 import com.neteinstein.donaclone.core.model.RoomsDisplayTab
+import com.neteinstein.donaclone.core.model.actionDirectionOf
 import com.neteinstein.donaclone.core.model.groupDevices
 import com.neteinstein.donaclone.core.model.isActionlessSensor
 import com.neteinstein.donaclone.core.model.isDeviceOpenOrOn
 import com.neteinstein.donaclone.core.model.isOrphanedActionSensor
+import com.neteinstein.donaclone.core.model.shutterMotion
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -49,6 +57,10 @@ data class DevicesUiState(
      * device kind (locks, sirens, ...) the hub never reports a persisted on/off state for. */
     val recentlyFiredDeviceIds: Set<Int> = emptySet(),
     val collapsedRoomIds: Set<Int> = emptySet(),
+    /** Devices physically on the move because of a tap on this tab, keyed by the tile's primary
+     * device id: a blind travelling, a garage door opening. The hub never reports motion itself,
+     * so this is the app's own estimate. See [DeviceMotion]. */
+    val motions: Map<Int, DeviceMotion> = emptyMap(),
     /** The user's drag-to-reorder room/category order, as persisted — empty until they've ever
      * dragged one. Room ids the user never placed (new to the hub, or dragged before they existed)
      * fall back to alphabetical order, appended after whatever the user did place — see
@@ -108,6 +120,7 @@ class DevicesViewModel(
     private val setRoomsExpandedByDefault: SetRoomsExpandedByDefaultUseCase,
     private val observeRoomOrder: ObserveRoomOrderUseCase,
     private val setRoomOrder: SetRoomOrderUseCase,
+    private val clock: Clock,
 ) : ViewModel() {
     private val _uiState =
         MutableStateFlow(
@@ -120,12 +133,20 @@ class DevicesViewModel(
     private val lastNonZeroDimmerPercentage = mutableMapOf<Int, Int>()
     private var hasSeededCollapseState = false
 
+    /** Ends each [DevicesUiState.motions] entry once its travel time is up, keyed the same way. */
+    private val motionTimers = mutableMapOf<Int, Job>()
+
+    /** Which way a shutter was travelling when the user stopped it mid-way, so the next tap sends
+     * it back the way it came. Cleared as soon as it moves again. */
+    private val stoppedMidway = mutableMapOf<Int, MotionDirection>()
+
     init {
         refresh()
         viewModelScope.launch {
             observeDeviceUpdates().collect { update ->
                 _uiState.update { it.copy(devices = it.devices.map { device -> device.withUpdate(update) }) }
                 rememberNonZeroDimmerPercentage(update)
+                endMotionIfContactClosed(update)
             }
         }
         viewModelScope.launch {
@@ -185,8 +206,14 @@ class DevicesViewModel(
 
     fun toggleBinaryOutput(device: Device.BinaryOutput) = execute(DeviceCommand.SetBinaryOutput(device.id, !device.isOn))
 
-    /** Fires the pulse and briefly marks the tile as "just triggered" — see [DevicesUiState.recentlyFiredDeviceIds]. */
+    /** Fires the pulse and briefly marks the tile as "just triggered" — see [DevicesUiState.recentlyFiredDeviceIds].
+     * A garage door's or blind's relay instead shows it travelling, see [onMotorTap]. */
     fun firePulse(device: Device.Pulse) {
+        val solo = DeviceDisplayItem.Solo(device)
+        if (isMotorized(solo)) onMotorTap(solo) else fireAndFlash(device)
+    }
+
+    private fun fireAndFlash(device: Device.Pulse) {
         execute(DeviceCommand.FirePulse(device.id))
         _uiState.update { it.copy(recentlyFiredDeviceIds = it.recentlyFiredDeviceIds + device.id) }
         viewModelScope.launch {
@@ -195,20 +222,204 @@ class DevicesViewModel(
         }
     }
 
-    fun openShutter(device: Device.Shutter) = execute(DeviceCommand.SetShutterOpen(device.id))
+    fun openShutter(device: Device.Shutter) = moveShutter(device, FULLY_OPEN, DeviceCommand.SetShutterOpen(device.id))
 
-    fun closeShutter(device: Device.Shutter) = execute(DeviceCommand.SetShutterClosed(device.id))
+    fun closeShutter(device: Device.Shutter) = moveShutter(device, FULLY_CLOSED, DeviceCommand.SetShutterClosed(device.id))
 
-    /** Tap rule for the Home tab's shutter tile: below 50% open it opens fully, at/above 50% open
-     * it closes fully (the detail screen's explicit Open/Close buttons cover every other case). */
+    /**
+     * Tap rule for the Home tab's shutter tile. While it's still travelling from an earlier tap,
+     * the tap stops it. Otherwise fully closed opens and fully open closes. Right after being
+     * stopped mid-way it heads back the way it came, the move -> stop -> reverse cycle of a
+     * physical blind remote. Anywhere else, below 50% open it opens fully and at/above 50% it
+     * closes fully (the detail screen's explicit Open/Close buttons cover every other case).
+     */
     fun onShutterTap(device: Device.Shutter) {
-        if (device.percentage < 50) openShutter(device) else closeShutter(device)
+        val now = clock.nowMillis()
+        val motion = activeMotion(device.id, now)
+        if (motion != null) {
+            stopShutter(device, motion, now)
+            return
+        }
+        val open =
+            when {
+                device.percentage <= FULLY_CLOSED -> true
+                device.percentage >= FULLY_OPEN -> false
+                stoppedMidway[device.id] == MotionDirection.OPENING -> false
+                stoppedMidway[device.id] == MotionDirection.CLOSING -> true
+                else -> device.percentage < 50
+            }
+        if (open) openShutter(device) else closeShutter(device)
     }
 
     fun setShutterPercentage(
         device: Device.Shutter,
         percentage: Int,
-    ) = execute(DeviceCommand.SetShutterPercentage(device.id, percentage))
+    ) = moveShutter(device, percentage, DeviceCommand.SetShutterPercentage(device.id, percentage))
+
+    /** Sends [command] and shows [device] travelling to [target] meanwhile. The position is
+     * updated to [target] up front, so the tile doesn't fall back to the old one if the hub's push
+     * for the new position never arrives; a failed command restores it. */
+    private fun moveShutter(
+        device: Device.Shutter,
+        target: Int,
+        command: DeviceCommand,
+    ) {
+        val motion = shutterMotion(device, target, clock.nowMillis())
+        stoppedMidway -= device.id
+        if (motion.durationMillis > 0) startMotion(device.id, motion) else endMotion(device.id)
+        setShutterPercentageLocally(device.id, target)
+        execute(command) {
+            endMotion(device.id)
+            setShutterPercentageLocally(device.id, device.percentage)
+        }
+    }
+
+    /** The hub has no stop action for a shutter (protocol notes §11.2: CLOSE/OPEN/PERCENTAGE
+     * only), so stopping one means sending it to where it is right now, estimated from the travel
+     * time. UNCONFIRMED that the hub halts on a percentage sent mid-travel, see protocol notes §4. */
+    private fun stopShutter(
+        device: Device.Shutter,
+        motion: DeviceMotion,
+        now: Long,
+    ) {
+        val here = motion.estimatedPercentageAt(now) ?: return
+        endMotion(device.id)
+        stoppedMidway[device.id] = motion.direction
+        setShutterPercentageLocally(device.id, here)
+        execute(DeviceCommand.SetShutterPercentage(device.id, here))
+    }
+
+    private fun setShutterPercentageLocally(
+        deviceId: Int,
+        percentage: Int,
+    ) {
+        _uiState.update { state ->
+            state.copy(devices = state.devices.map { if (it is Device.Shutter && it.id == deviceId) it.copy(percentage = percentage) else it })
+        }
+    }
+
+    /**
+     * Whether tapping [item] sets a motor going: a garage door, or a blind driven by pulse relays
+     * rather than a native shutter (those go through [onShutterTap]). Judged by name, like the
+     * tile's icon. A directional name alone isn't enough, since a door striker ("Abrir Porta X")
+     * has one too but is done the instant it fires. A relay the hub types as a lock, siren, chime
+     * or alarm output never counts, whatever it's called.
+     */
+    private fun isMotorized(item: DeviceDisplayItem): Boolean {
+        if (deviceCategoryOf(item.primary) !in MOTORIZED_CATEGORIES) return false
+        val (openRelay, closeRelay) = relaysOf(item)
+        val relays = listOfNotNull(openRelay, closeRelay)
+        return relays.isNotEmpty() && relays.all { it.kind == PulseKind.UNKNOWN }
+    }
+
+    /** [item]'s open and close relays: a grouped item's own action pulses, or a lone pulse filed
+     * under whichever direction its name gives (open, when it gives none). */
+    private fun relaysOf(item: DeviceDisplayItem): Pair<Device.Pulse?, Device.Pulse?> {
+        val primary = item.primary
+        return when {
+            item is DeviceDisplayItem.Grouped -> item.openAction to item.closeAction
+            primary !is Device.Pulse -> null to null
+            actionDirectionOf(primary.name) == MotionDirection.CLOSING -> null to primary
+            else -> primary to null
+        }
+    }
+
+    /**
+     * Tap rule for a garage door or pulse-driven blind ([isMotorized]). The tile shows it
+     * travelling for [FALLBACK_TRAVEL_MILLIS], since these carry no travel time of their own, and
+     * a tap meanwhile interrupts it:
+     * - With separate open and close relays there's no stop relay, so the tap sends it back the
+     *   other way.
+     * - With a single relay, pressing it again mid-travel stops it, as on a single-button garage
+     *   remote. The direction shown for the next press is only claimed when it's certain: closing
+     *   for a close relay, opening when the door's contact says it's shut.
+     */
+    private fun onMotorTap(item: DeviceDisplayItem) {
+        val key = item.primary.id
+        val now = clock.nowMillis()
+        val motion = activeMotion(key, now)
+        val (openRelay, closeRelay) = relaysOf(item)
+        val contactSaysClosed = item.primary !is Device.Pulse && !isDeviceOpenOrOn(item.primary)
+
+        if (openRelay != null && closeRelay != null) {
+            val direction =
+                when (motion?.direction) {
+                    MotionDirection.OPENING -> MotionDirection.CLOSING
+                    MotionDirection.CLOSING -> MotionDirection.OPENING
+                    else -> if (contactSaysClosed) MotionDirection.OPENING else MotionDirection.CLOSING
+                }
+            startMotion(key, motorMotion(direction, now, tapReverses = true))
+            fireRelay(if (direction == MotionDirection.OPENING) openRelay else closeRelay, key)
+            return
+        }
+
+        val relay = openRelay ?: closeRelay ?: return
+        if (motion != null) {
+            endMotion(key)
+            execute(DeviceCommand.FirePulse(relay.id))
+            return
+        }
+        val direction =
+            when {
+                relay === closeRelay -> MotionDirection.CLOSING
+                contactSaysClosed -> MotionDirection.OPENING
+                else -> MotionDirection.UNKNOWN
+            }
+        startMotion(key, motorMotion(direction, now, tapReverses = false))
+        fireRelay(relay, key)
+    }
+
+    private fun motorMotion(
+        direction: MotionDirection,
+        now: Long,
+        tapReverses: Boolean,
+    ) = DeviceMotion(
+        direction = direction,
+        startedAtMillis = now,
+        durationMillis = FALLBACK_TRAVEL_MILLIS,
+        durationKnown = false,
+        tapReverses = tapReverses,
+    )
+
+    private fun fireRelay(
+        relay: Device.Pulse,
+        motionKey: Int,
+    ) = execute(DeviceCommand.FirePulse(relay.id)) { endMotion(motionKey) }
+
+    /** A garage door's contact reporting closed means a closing (or unknown-direction) door got
+     * there before its travel window ran out. An opening one can't be judged that way: its contact
+     * opens the moment it starts moving, not when it arrives. Only a contact counts. A lone
+     * relay's own status push (on as it fires, off after) says nothing about where the door is. */
+    private fun endMotionIfContactClosed(update: DeviceUpdate) {
+        val motion = _uiState.value.motions[update.deviceId] ?: return
+        if (motion.direction == MotionDirection.OPENING) return
+        val contact = _uiState.value.devices.firstOrNull { it.id == update.deviceId } as? Device.BinaryInput ?: return
+        if (!contact.isActive) endMotion(update.deviceId)
+    }
+
+    private fun activeMotion(
+        key: Int,
+        now: Long,
+    ): DeviceMotion? = _uiState.value.motions[key]?.takeIf { it.isActiveAt(now) }
+
+    private fun startMotion(
+        key: Int,
+        motion: DeviceMotion,
+    ) {
+        motionTimers.remove(key)?.cancel()
+        _uiState.update { it.copy(motions = it.motions + (key to motion)) }
+        motionTimers[key] =
+            viewModelScope.launch {
+                delay(motion.durationMillis)
+                motionTimers.remove(key)
+                _uiState.update { it.copy(motions = it.motions - key) }
+            }
+    }
+
+    private fun endMotion(key: Int) {
+        motionTimers.remove(key)?.cancel()
+        _uiState.update { it.copy(motions = it.motions - key) }
+    }
 
     fun setDimmerPercentage(
         device: Device.Dimmer,
@@ -232,10 +443,11 @@ class DevicesViewModel(
         val closeAction = item.closeAction
         when {
             primary is Device.Shutter -> onShutterTap(primary)
+            isMotorized(item) -> onMotorTap(item)
             openAction != null && closeAction != null ->
-                if (isDeviceOpenOrOn(primary)) firePulse(closeAction) else firePulse(openAction)
-            openAction != null -> firePulse(openAction)
-            closeAction != null -> firePulse(closeAction)
+                if (isDeviceOpenOrOn(primary)) fireAndFlash(closeAction) else fireAndFlash(openAction)
+            openAction != null -> fireAndFlash(openAction)
+            closeAction != null -> fireAndFlash(closeAction)
             // No actions at all (e.g. on/off + hidden numeric reading) — caller falls back to the
             // primary device's own default tap behavior.
         }
@@ -301,10 +513,18 @@ class DevicesViewModel(
         }
     }
 
-    private fun execute(command: DeviceCommand) {
+    /** Sends [command]; on failure surfaces the error and runs [onError] to undo whatever the
+     * caller showed in anticipation of it. */
+    private fun execute(
+        command: DeviceCommand,
+        onError: () -> Unit = {},
+    ) {
         viewModelScope.launch {
             when (val result = sendCommand(command)) {
-                is DonaResult.Error -> _uiState.update { it.copy(errorMessage = result.failure.message) }
+                is DonaResult.Error -> {
+                    _uiState.update { it.copy(errorMessage = result.failure.message) }
+                    onError()
+                }
                 is DonaResult.Success -> Unit
             }
         }
@@ -321,5 +541,11 @@ class DevicesViewModel(
 
     private companion object {
         const val PULSE_FEEDBACK_MILLIS = 1200L
+        const val FULLY_CLOSED = 0
+        const val FULLY_OPEN = 100
+
+        /** What a pulse relay can drive that keeps moving after the pulse ends. Gates (`portão`)
+         * are left out on purpose: a pedestrian gate's relay is often just an electric lock. */
+        val MOTORIZED_CATEGORIES = setOf(DeviceCategory.GARAGE_DOOR, DeviceCategory.SHUTTER)
     }
 }

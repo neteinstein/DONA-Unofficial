@@ -8,6 +8,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,24 +18,35 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
-/** A tappable, pill-shaped scene tile; while [isPlaying] the icon pulses and the card tints
- * toward primary. A long press (e.g. to open the scene's details for editing) is optional via
- * [onLongClick]. */
+/**
+ * A tappable, pill-shaped scene tile; while [isPlaying] the icon pulses, the card tints toward
+ * primary and a trailing [InterruptibleProgress] ring around a Stop glyph shows the run is in
+ * progress and that a tap stops it. A long press (e.g. to open the scene's details for editing)
+ * is optional via [onLongClick].
+ *
+ * [runStartedAtMillis]/[runDurationMillis] describe a run this app started and how long it
+ * should take. With both, the ring fills over that time and the subtitle counts down. Without
+ * them (a run started elsewhere, or a scene that fires everything at once) the ring just spins.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SceneCard(
@@ -44,6 +56,8 @@ fun SceneCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
+    runStartedAtMillis: Long? = null,
+    runDurationMillis: Long? = null,
 ) {
     val containerColor by animateColorAsState(
         targetValue =
@@ -62,13 +76,20 @@ fun SceneCard(
         animationSpec = infiniteRepeatable(animation = tween(700), repeatMode = RepeatMode.Reverse),
         label = "scene-icon-scale",
     )
+    // Only a run with a known start and a real (non-zero) length gets a determinate ring/countdown.
+    val timedRunStart = runStartedAtMillis?.takeIf { runDurationMillis != null && runDurationMillis > 0 }
+    val timedRunDuration = runDurationMillis?.takeIf { timedRunStart != null }
 
     Card(
         modifier =
             modifier
                 .fillMaxWidth()
                 .height(72.dp)
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+                .combinedClickable(
+                    onClickLabel = if (isPlaying) "Stop" else "Run",
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                ),
         shape = RoundedCornerShape(percent = 50),
         colors = CardDefaults.cardColors(containerColor = containerColor),
     ) {
@@ -88,21 +109,77 @@ fun SceneCard(
                         .size(32.dp)
                         .scale(if (isPlaying) iconScale else 1f),
             )
-            Text(
-                text = name,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Column(
                 modifier =
                     Modifier
                         .padding(start = 16.dp)
                         .weight(1f),
-            )
-            Icon(
-                imageVector = if (isPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow,
-                contentDescription = if (isPlaying) "Stop" else "Run",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            ) {
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (isPlaying) {
+                    Text(
+                        text = runningLabel(timedRunStart, timedRunDuration),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
+            if (isPlaying) {
+                InterruptibleProgress(
+                    startedAtMillis = timedRunStart ?: 0L,
+                    durationMillis = timedRunDuration,
+                    action = InterruptAction.STOP,
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Filled.PlayArrow,
+                    contentDescription = "Run",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
+
+/** "Running · 1:23 left" while a timed run's estimate lasts, ticking once a second, and plain
+ * "Running…" otherwise, including once the estimate has run out but the hub still says it's
+ * playing. */
+@Composable
+private fun runningLabel(
+    startedAtMillis: Long?,
+    durationMillis: Long?,
+): String {
+    if (startedAtMillis == null || durationMillis == null) return "Running…"
+    var remainingSeconds by remember(startedAtMillis, durationMillis) {
+        mutableLongStateOf(remainingSecondsOf(startedAtMillis, durationMillis))
+    }
+    LaunchedEffect(startedAtMillis, durationMillis) {
+        while (remainingSeconds > 0) {
+            delay(SECOND_MILLIS)
+            remainingSeconds = remainingSecondsOf(startedAtMillis, durationMillis)
+        }
+    }
+    return if (remainingSeconds > 0) "Running · ${formatSeconds(remainingSeconds)} left" else "Running…"
+}
+
+private fun remainingSecondsOf(
+    startedAtMillis: Long,
+    durationMillis: Long,
+): Long = ((startedAtMillis + durationMillis - System.currentTimeMillis() + SECOND_MILLIS - 1) / SECOND_MILLIS).coerceAtLeast(0)
+
+/** 75 -> "1:15", 3725 -> "1:02:05". */
+private fun formatSeconds(totalSeconds: Long): String {
+    val hours = totalSeconds / 3600
+    val minutes = (totalSeconds % 3600) / 60
+    val seconds = totalSeconds % 60
+
+    fun twoDigits(value: Long) = value.toString().padStart(2, '0')
+    return if (hours > 0) "$hours:${twoDigits(minutes)}:${twoDigits(seconds)}" else "$minutes:${twoDigits(seconds)}"
+}
+
+private const val SECOND_MILLIS = 1000L

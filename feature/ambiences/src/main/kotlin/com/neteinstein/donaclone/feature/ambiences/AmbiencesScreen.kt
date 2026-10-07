@@ -63,17 +63,18 @@ fun AmbiencesScreen(
 ) {
     var pendingToggle by remember { mutableStateOf<Ambience?>(null) }
     pendingToggle?.let { ambience ->
+        val stopping = uiState.isRunning(ambience)
         AlertDialog(
             onDismissRequest = { pendingToggle = null },
             confirmButton = {
                 TextButton(onClick = {
                     onToggle(ambience)
                     pendingToggle = null
-                }) { Text(if (ambience.isPlaying) "Stop" else "Run") }
+                }) { Text(if (stopping) "Stop" else "Run") }
             },
             dismissButton = { TextButton(onClick = { pendingToggle = null }) { Text("Cancel") } },
-            title = { Text(if (ambience.isPlaying) "Stop this scenario?" else "Run this scenario?") },
-            text = { Text("\"${ambience.name}\" will ${if (ambience.isPlaying) "stop" else "run"} on the hub now.") },
+            title = { Text(if (stopping) "Stop this scenario?" else "Run this scenario?") },
+            text = { Text("\"${ambience.name}\" will ${if (stopping) "stop" else "run"} on the hub now.") },
         )
     }
 
@@ -116,12 +117,18 @@ fun AmbiencesScreen(
                             .fillMaxSize(),
                 ) {
                     items(uiState.ambiences, key = { it.id }) { ambience ->
+                        val run = uiState.runs[ambience.id]
                         SceneCard(
                             name = ambience.name,
                             icon = Icons.Filled.PlayCircle,
-                            isPlaying = ambience.isPlaying,
-                            onClick = { pendingToggle = ambience },
+                            isPlaying = uiState.isRunning(ambience),
+                            // Aborting a run just started here is immediate, since the run itself
+                            // was already confirmed. Stopping one started elsewhere (a
+                            // long-running schedule, say) still asks first.
+                            onClick = { if (run != null) onToggle(ambience) else pendingToggle = ambience },
                             onLongClick = { onOpenAutomationDetail(ambience.id) },
+                            runStartedAtMillis = run?.startedAtMillis,
+                            runDurationMillis = run?.estimatedMillis,
                         )
                     }
                 }

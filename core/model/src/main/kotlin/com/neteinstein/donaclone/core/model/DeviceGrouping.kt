@@ -240,6 +240,19 @@ fun isOrphanedActionSensor(item: DeviceDisplayItem): Boolean {
 }
 
 /**
+ * The direction a relay drives, read off the same name prefixes [groupDevices] matches on:
+ * "Abrir X"/"Open X" -> [MotionDirection.OPENING], "Fechar X"/"Close X" ->
+ * [MotionDirection.CLOSING]. Null for a plain name, or for an "On/Off X" toggle that has no fixed
+ * direction (the next press does whatever the opposite of the last one was).
+ */
+fun actionDirectionOf(name: String): MotionDirection? =
+    when (parseName(name).second) {
+        NameRole.OPEN_ACTION -> if (isToggleName(name)) null else MotionDirection.OPENING
+        NameRole.CLOSE_ACTION -> MotionDirection.CLOSING
+        NameRole.STATE -> null
+    }
+
+/**
  * Generic "is this device currently open/on/active" used for the grouped tile's smart-toggle tap
  * rule — mirrors the native shutter's own open/closed notion for devices that have no percentage
  * of their own.

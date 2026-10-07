@@ -85,6 +85,30 @@ data class ActionDraft(
     val delayFromLast: Long = 0,
 )
 
+/**
+ * How long one run of an action chain should take, in millis, by replaying its timing
+ * (protocol notes §11.6): each action fires `delayFromLast` after the previous one's start
+ * (`withLast`) or completion (otherwise), and completes `duration` after it fires (zero for an
+ * action with no auto-revert). The run ends when the last of them completes.
+ *
+ * Only an estimate. The hub's own `isPlaying` decides when a run is really over, and this can't
+ * see a shutter action's travel time or a condition that cuts the run short. Zero for a chain
+ * that fires everything at once.
+ */
+fun estimatedRunMillis(actions: List<ActionDraft>): Long {
+    var previousStart = 0L
+    var previousEnd = 0L
+    var runEnd = 0L
+    actions.forEach { action ->
+        val start = (if (action.withLast) previousStart else previousEnd) + action.delayFromLast.coerceAtLeast(0)
+        val end = start + (action.duration ?: 0).coerceAtLeast(0)
+        runEnd = maxOf(runEnd, end)
+        previousStart = start
+        previousEnd = end
+    }
+    return runEnd
+}
+
 /** Everything [com.neteinstein.donaclone.core.domain.usecase.SaveAutomationUseCase] needs to
  * create (or add to) one ambience/scenario on the hub. */
 data class AutomationDraft(

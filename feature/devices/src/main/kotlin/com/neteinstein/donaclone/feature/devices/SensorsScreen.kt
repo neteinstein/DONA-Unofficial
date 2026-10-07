@@ -92,6 +92,7 @@ fun SensorsScreen(
                     roomsById = uiState.rooms.associateBy { it.id },
                     collapsedRoomIds = uiState.collapsedRoomIds,
                     recentlyFiredDeviceIds = uiState.recentlyFiredDeviceIds,
+                    motions = uiState.motions,
                     modifier = Modifier.padding(padding),
                     onOpenDeviceDetail = onOpenDeviceDetail,
                     onToggleBinaryOutput = {},

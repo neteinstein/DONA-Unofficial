@@ -91,6 +91,10 @@ sealed class Device : DeviceCommon {
         override val roomId: Int? = null,
         override val freeTypeLabel: String? = null,
         val percentage: Int,
+        /** The hub's `processDuration`: how long the motor runs for a full 0-100% travel. The
+         * unit is UNCONFIRMED (no real hub capture yet); seconds is the only reading that gives
+         * plausible blind travel times for the values seen (10-20), so that's what it's taken as. */
+        val processDurationSeconds: Int? = null,
     ) : Device()
 
     data class Dimmer(
