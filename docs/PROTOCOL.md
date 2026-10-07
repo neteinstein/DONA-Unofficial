@@ -368,6 +368,12 @@ Evidence: `x4/g.java:964-1039` (all four device-type actions), `w4/c.java:170-18
 - `dimmer`: `0`/`100` percentage shortcuts are sent via the same "set percentage" path (`action:2`) — the UI never sends a bare on/off for dimmers, only `action:2` with `percentage:0` (off) or `100` (full on), or the seek-bar value (`x4/g.java:369,378,446`).
 - `ambience` (scene): `action:1` = start/run the scene, `action:0` = stop it — toggled off the scene's own `isPlaying` flag (`w4/c.java:153`: `isPlaying==true ? send 0 : send 1`).
 
+**How this client interrupts something mid-travel** (none of it is in the original app, which had no "stop"):
+- **Stopping a shutter.** There is no stop action, only `CLOSE`/`OPEN`/`PERCENTAGE` (§11.2). The Home tab stops a travelling shutter by sending `action:2` with its *estimated current* `percentage`. The estimate is interpolated from the shutter's `processDuration` and the time since the command went out. **UNCONFIRMED** that the hub halts on a percentage sent mid-travel. It's the only interruption the three codes allow, and it depends on the hub tracking position by time while the motor runs (which `processDuration` suggests it does). If the hub instead plans the new move from its last *reported* position, the blind would keep going in the same direction. Check this against a real shutter.
+- **`processDuration` unit.** Taken as **seconds** for a full 0-100% travel. **UNCONFIRMED**: only the field's existence is known (`t4/e.java`), but seconds is the only unit that gives plausible blind travel times for the 10-20 values seen in fixtures.
+- **Garage doors** (pulse relays, no travel time of their own) are shown travelling for a fixed 20 s window. With one relay, a second press mid-travel is sent as-is, relying on the opener's own cycle (most single-button openers stop on it). With separate open/close relays, the tap fires the opposite one.
+- **Scenes** are shown running from the tap until the hub reports `isPlaying: false`, via the `ambience` push (§8) or, as a fallback, re-reading `ambience`. The expected length comes from replaying the action chain's `delayFromLast`/`withLast`/`duration` timing (§11.6). Stopping sends `action:0` as above.
+
 ### Update (persist config changes, not a live action)
 ```json
 {"verb":"update","subject":"ambience","options":{"object": <full ambience JSON>}}

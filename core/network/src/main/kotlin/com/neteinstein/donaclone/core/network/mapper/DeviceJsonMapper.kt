@@ -46,6 +46,7 @@ object DeviceJsonMapper {
                     roomId = common.roomId,
                     freeTypeLabel = common.freeTypeLabel,
                     percentage = raw["percentage"]?.let { (it as JsonPrimitive).int } ?: 0,
+                    processDurationSeconds = raw["processDuration"]?.let { (it as? JsonPrimitive)?.intOrNull },
                 )
 
             explicitCode == 71 || (hasPercentage && !hasStatus) ->

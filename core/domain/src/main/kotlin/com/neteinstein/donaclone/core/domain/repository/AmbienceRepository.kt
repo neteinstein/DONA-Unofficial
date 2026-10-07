@@ -6,6 +6,7 @@ import com.neteinstein.donaclone.core.model.Ambience
 import com.neteinstein.donaclone.core.model.AutomationDetail
 import com.neteinstein.donaclone.core.model.ConditionDraft
 import com.neteinstein.donaclone.core.model.TriggerDraft
+import kotlinx.coroutines.flow.Flow
 
 interface AmbienceRepository {
     suspend fun getAmbiences(): DonaResult<List<Ambience>>
@@ -20,6 +21,10 @@ interface AmbienceRepository {
         id: Int,
         run: Boolean,
     ): DonaResult<Unit>
+
+    /** Live ambience changes the hub pushes: a scenario starting or finishing, from this app or
+     * anywhere else (a trigger, the web client, another phone). */
+    fun observeAmbienceUpdates(): Flow<Ambience>
 
     /** `create ambience` (protocol notes §11.6). */
     suspend fun createAmbience(

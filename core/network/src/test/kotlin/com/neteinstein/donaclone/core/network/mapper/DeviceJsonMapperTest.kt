@@ -40,6 +40,14 @@ class DeviceJsonMapperTest {
         val device = DeviceJsonMapper.parseDeviceOut(raw)
         assertTrue(device is Device.Shutter)
         assertEquals(55, (device as Device.Shutter).percentage)
+        assertEquals(20, device.processDurationSeconds)
+    }
+
+    @Test
+    fun `shutter identified by its explicit type code alone has no travel time`() {
+        val raw = obj("""{"id":3,"name":"Living room blinds","type":70,"percentage":55}""")
+        val device = DeviceJsonMapper.parseDeviceOut(raw) as Device.Shutter
+        assertEquals(null, device.processDurationSeconds)
     }
 
     @Test

@@ -1,6 +1,8 @@
 package com.neteinstein.donaclone.feature.devices
 
 import app.cash.turbine.test
+import com.neteinstein.donaclone.core.common.Clock
+import com.neteinstein.donaclone.core.common.DonaFailure
 import com.neteinstein.donaclone.core.common.DonaResult
 import com.neteinstein.donaclone.core.domain.usecase.GetCurrentSessionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetDevicesUseCase
@@ -14,8 +16,10 @@ import com.neteinstein.donaclone.core.domain.usecase.SetRoomOrderUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetRoomsExpandedByDefaultUseCase
 import com.neteinstein.donaclone.core.model.Device
 import com.neteinstein.donaclone.core.model.DeviceCommand
+import com.neteinstein.donaclone.core.model.DeviceDisplayItem
 import com.neteinstein.donaclone.core.model.DeviceUpdate
 import com.neteinstein.donaclone.core.model.Division
+import com.neteinstein.donaclone.core.model.MotionDirection
 import com.neteinstein.donaclone.core.model.PulseKind
 import com.neteinstein.donaclone.core.model.RoomsDisplayTab
 import io.mockk.coEvery
@@ -32,6 +36,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -51,6 +56,10 @@ class DevicesViewModelTest {
     private val observeRoomOrder = mockk<ObserveRoomOrderUseCase>()
     private val setRoomOrder = mockk<SetRoomOrderUseCase>()
     private val updates = MutableSharedFlow<DeviceUpdate>()
+
+    /** Wall clock pinned to the test scheduler's virtual time, so travel estimates line up with
+     * `advanceTimeBy`. */
+    private val clock = Clock { dispatcher.scheduler.currentTime }
 
     private val light = Device.BinaryOutput(id = 1, name = "Kitchen light", isOn = false)
     private val shutter = Device.Shutter(id = 2, name = "Living room blinds", percentage = 40)
@@ -87,7 +96,22 @@ class DevicesViewModelTest {
             setRoomsExpandedByDefault,
             observeRoomOrder,
             setRoomOrder,
+            clock,
         )
+
+    /** A shutter whose hub entry times a full 0-100% travel at 20 s. */
+    private val timedShutter = Device.Shutter(id = 2, name = "Living room blinds", percentage = 40, processDurationSeconds = 20)
+
+    private val garageContact = Device.BinaryInput(id = 10, name = "Portão Garagem", isActive = false)
+    private val garageOpener = Device.Pulse(id = 11, name = "Abrir Portão Garagem", kind = PulseKind.UNKNOWN)
+    private val garageCloser = Device.Pulse(id = 12, name = "Fechar Portão Garagem", kind = PulseKind.UNKNOWN)
+
+    private fun DevicesViewModel.homeItem(primaryId: Int): DeviceDisplayItem =
+        uiState.value.homeDisplayItemsByRoom.values
+            .flatten()
+            .first { it.primary.id == primaryId }
+
+    private fun DevicesViewModel.shutter(id: Int): Device.Shutter = uiState.value.devices.first { it.id == id } as Device.Shutter
 
     @Test
     fun `a live update flips the cached device state`() =
@@ -219,5 +243,176 @@ class DevicesViewModelTest {
 
             assertEquals(listOf(20, 10), viewModel.uiState.value.roomOrder)
             coVerify { setRoomOrder(listOf(20, 10)) }
+        }
+
+    @Test
+    fun `a tapped shutter shows it travelling for its share of processDuration`() =
+        runTest(dispatcher) {
+            coEvery { getDevices() } returns DonaResult.Success(listOf(timedShutter))
+            coEvery { sendCommand(DeviceCommand.SetShutterOpen(2)) } returns DonaResult.Success(Unit)
+            val viewModel = createViewModel()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            viewModel.onShutterTap(viewModel.shutter(2))
+            dispatcher.scheduler.runCurrent()
+
+            val motion = viewModel.uiState.value.motions.getValue(2)
+            assertEquals(MotionDirection.OPENING, motion.direction)
+            // 40% -> 100% is 60% of a 20 s full travel.
+            assertEquals(12_000L, motion.durationMillis)
+            assertEquals(100, viewModel.shutter(2).percentage)
+
+            dispatcher.scheduler.advanceTimeBy(12_001)
+            assertTrue(viewModel.uiState.value.motions.isEmpty())
+        }
+
+    @Test
+    fun `tapping a travelling shutter stops it where it has got to`() =
+        runTest(dispatcher) {
+            coEvery { getDevices() } returns DonaResult.Success(listOf(timedShutter))
+            coEvery { sendCommand(any()) } returns DonaResult.Success(Unit)
+            val viewModel = createViewModel()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            viewModel.onShutterTap(viewModel.shutter(2))
+            dispatcher.scheduler.advanceTimeBy(6_000)
+            viewModel.onShutterTap(viewModel.shutter(2))
+            dispatcher.scheduler.runCurrent()
+
+            // Half of the 12 s trip from 40% to 100%.
+            coVerify { sendCommand(DeviceCommand.SetShutterPercentage(2, 70)) }
+            assertTrue(viewModel.uiState.value.motions.isEmpty())
+            assertEquals(70, viewModel.shutter(2).percentage)
+        }
+
+    @Test
+    fun `after being stopped mid-way the next tap sends a shutter back the way it came`() =
+        runTest(dispatcher) {
+            coEvery { getDevices() } returns DonaResult.Success(listOf(timedShutter.copy(percentage = 10)))
+            coEvery { sendCommand(any()) } returns DonaResult.Success(Unit)
+            val viewModel = createViewModel()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            viewModel.onShutterTap(viewModel.shutter(2)) // opens: 10% -> 100% over 18 s
+            dispatcher.scheduler.advanceTimeBy(6_000)
+            viewModel.onShutterTap(viewModel.shutter(2)) // stops at 40%
+            dispatcher.scheduler.runCurrent()
+            viewModel.onShutterTap(viewModel.shutter(2))
+            dispatcher.scheduler.runCurrent()
+
+            // Below 50% the plain rule would open it again; having stopped it opening, it closes.
+            coVerify { sendCommand(DeviceCommand.SetShutterPercentage(2, 40)) }
+            coVerify { sendCommand(DeviceCommand.SetShutterClosed(2)) }
+            assertEquals(MotionDirection.CLOSING, viewModel.uiState.value.motions.getValue(2).direction)
+        }
+
+    @Test
+    fun `a failed shutter command drops the travel and restores the position`() =
+        runTest(dispatcher) {
+            coEvery { getDevices() } returns DonaResult.Success(listOf(timedShutter))
+            coEvery { sendCommand(DeviceCommand.SetShutterOpen(2)) } returns DonaResult.Error(DonaFailure.Unreachable("offline"))
+            val viewModel = createViewModel()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            viewModel.onShutterTap(viewModel.shutter(2))
+            dispatcher.scheduler.runCurrent()
+
+            assertTrue(viewModel.uiState.value.motions.isEmpty())
+            assertEquals(40, viewModel.shutter(2).percentage)
+            assertEquals("offline", viewModel.uiState.value.errorMessage)
+        }
+
+    @Test
+    fun `a single-relay garage door shows it opening, and a second press stops it`() =
+        runTest(dispatcher) {
+            coEvery { getDevices() } returns DonaResult.Success(listOf(garageContact, garageOpener))
+            coEvery { sendCommand(DeviceCommand.FirePulse(11)) } returns DonaResult.Success(Unit)
+            val viewModel = createViewModel()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            viewModel.onGroupedTap(viewModel.homeItem(10) as DeviceDisplayItem.Grouped)
+            dispatcher.scheduler.runCurrent()
+
+            val motion = viewModel.uiState.value.motions.getValue(10)
+            assertEquals(MotionDirection.OPENING, motion.direction)
+            assertFalse(motion.tapReverses)
+            assertFalse(motion.durationKnown)
+
+            viewModel.onGroupedTap(viewModel.homeItem(10) as DeviceDisplayItem.Grouped)
+            dispatcher.scheduler.runCurrent()
+
+            coVerify(exactly = 2) { sendCommand(DeviceCommand.FirePulse(11)) }
+            assertTrue(viewModel.uiState.value.motions.isEmpty())
+        }
+
+    @Test
+    fun `a garage door with open and close relays reverses when tapped mid-travel`() =
+        runTest(dispatcher) {
+            coEvery { getDevices() } returns DonaResult.Success(listOf(garageContact, garageOpener, garageCloser))
+            coEvery { sendCommand(any()) } returns DonaResult.Success(Unit)
+            val viewModel = createViewModel()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            viewModel.onGroupedTap(viewModel.homeItem(10) as DeviceDisplayItem.Grouped)
+            dispatcher.scheduler.advanceTimeBy(5_000)
+            viewModel.onGroupedTap(viewModel.homeItem(10) as DeviceDisplayItem.Grouped)
+            dispatcher.scheduler.runCurrent()
+
+            coVerify { sendCommand(DeviceCommand.FirePulse(11)) }
+            coVerify { sendCommand(DeviceCommand.FirePulse(12)) }
+            val motion = viewModel.uiState.value.motions.getValue(10)
+            assertEquals(MotionDirection.CLOSING, motion.direction)
+            assertTrue(motion.tapReverses)
+        }
+
+    @Test
+    fun `a closing garage door stops showing travel once its contact reports closed`() =
+        runTest(dispatcher) {
+            coEvery { getDevices() } returns DonaResult.Success(listOf(garageContact.copy(isActive = true), garageOpener, garageCloser))
+            coEvery { sendCommand(any()) } returns DonaResult.Success(Unit)
+            val viewModel = createViewModel()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            viewModel.onGroupedTap(viewModel.homeItem(10) as DeviceDisplayItem.Grouped)
+            dispatcher.scheduler.runCurrent()
+            assertEquals(MotionDirection.CLOSING, viewModel.uiState.value.motions.getValue(10).direction)
+
+            updates.emit(DeviceUpdate.BinaryStatus(deviceId = 10, isOn = false))
+            dispatcher.scheduler.runCurrent()
+
+            assertTrue(viewModel.uiState.value.motions.isEmpty())
+        }
+
+    @Test
+    fun `a door striker named like an action still just flashes`() =
+        runTest(dispatcher) {
+            val contact = Device.BinaryInput(id = 20, name = "Porta Entrada", isActive = false)
+            val striker = Device.Pulse(id = 21, name = "Abrir Porta Entrada", kind = PulseKind.UNKNOWN)
+            coEvery { getDevices() } returns DonaResult.Success(listOf(contact, striker))
+            coEvery { sendCommand(DeviceCommand.FirePulse(21)) } returns DonaResult.Success(Unit)
+            val viewModel = createViewModel()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            viewModel.onGroupedTap(viewModel.homeItem(20) as DeviceDisplayItem.Grouped)
+            dispatcher.scheduler.runCurrent()
+
+            assertTrue(viewModel.uiState.value.motions.isEmpty())
+            assertTrue(21 in viewModel.uiState.value.recentlyFiredDeviceIds)
+        }
+
+    @Test
+    fun `a lone garage relay with no contact shows travel in no particular direction`() =
+        runTest(dispatcher) {
+            val relay = Device.Pulse(id = 30, name = "Garagem", kind = PulseKind.UNKNOWN)
+            coEvery { getDevices() } returns DonaResult.Success(listOf(relay))
+            coEvery { sendCommand(DeviceCommand.FirePulse(30)) } returns DonaResult.Success(Unit)
+            val viewModel = createViewModel()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            viewModel.firePulse(relay)
+            dispatcher.scheduler.runCurrent()
+
+            assertEquals(MotionDirection.UNKNOWN, viewModel.uiState.value.motions.getValue(30).direction)
+            assertTrue(30 !in viewModel.uiState.value.recentlyFiredDeviceIds)
         }
 }

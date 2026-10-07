@@ -11,9 +11,11 @@ import com.neteinstein.donaclone.core.network.dto.SessionDto
 import com.neteinstein.donaclone.core.network.dto.TriggerDto
 import com.neteinstein.donaclone.core.network.dto.UserDto
 import com.neteinstein.donaclone.core.network.mapper.DeviceJsonMapper
+import com.neteinstein.donaclone.core.network.mapper.PushMapper
 import com.neteinstein.donaclone.core.network.socket.DomotalkException
 import com.neteinstein.donaclone.core.network.socket.DomotalkSocket
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -190,6 +192,10 @@ interface DomotalkApi {
 
     /** Raw unsolicited push messages; a higher layer interprets them (envelope unconfirmed, §8). */
     fun observeUpdates(): Flow<JsonObject>
+
+    /** Live ambience changes (a scenario starting or finishing) picked out of [observeUpdates],
+     * see [PushMapper.ambienceObjectOf]. */
+    fun observeAmbienceUpdates(): Flow<AmbienceSnapshot>
 }
 
 class DomotalkApiImpl(
@@ -415,6 +421,13 @@ class DomotalkApiImpl(
     }
 
     override fun observeUpdates(): Flow<JsonObject> = socket.updates
+
+    override fun observeAmbienceUpdates(): Flow<AmbienceSnapshot> =
+        socket.updates.mapNotNull { message ->
+            val raw = PushMapper.ambienceObjectOf(message) ?: return@mapNotNull null
+            // A push that doesn't decode is dropped, not fatal: the caller's read is still authoritative.
+            runCatching { AmbienceSnapshot(json.decodeFromJsonElement(AmbienceDto.serializer(), raw), raw) }.getOrNull()
+        }
 
     private fun <T> decodeList(
         element: JsonElement,

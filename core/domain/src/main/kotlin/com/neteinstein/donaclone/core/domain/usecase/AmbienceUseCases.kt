@@ -5,6 +5,8 @@ import com.neteinstein.donaclone.core.domain.repository.AmbienceRepository
 import com.neteinstein.donaclone.core.model.Ambience
 import com.neteinstein.donaclone.core.model.AutomationDetail
 import com.neteinstein.donaclone.core.model.AutomationDraft
+import com.neteinstein.donaclone.core.model.estimatedRunMillis
+import kotlinx.coroutines.flow.Flow
 
 class GetAmbiencesUseCase(
     private val repository: AmbienceRepository,
@@ -20,11 +22,35 @@ class GetAutomationDetailUseCase(
     suspend operator fun invoke(ambienceId: Int): DonaResult<AutomationDetail> = repository.getAutomationDetail(ambienceId)
 }
 
+/** Runs [ambience] if it isn't running, stops it if it is. [isRunning] defaults to the hub's own
+ * `isPlaying`; a caller that already shows a run the hub hasn't confirmed yet (one it just
+ * started) passes its own view, so the tap that should abort that run doesn't re-run it. */
 class TriggerAmbienceUseCase(
     private val repository: AmbienceRepository,
 ) {
-    suspend operator fun invoke(ambience: Ambience): DonaResult<Unit> =
-        repository.triggerAmbience(ambience.id, run = !ambience.isPlaying)
+    suspend operator fun invoke(
+        ambience: Ambience,
+        isRunning: Boolean = ambience.isPlaying,
+    ): DonaResult<Unit> = repository.triggerAmbience(ambience.id, run = !isRunning)
+}
+
+class ObserveAmbienceUpdatesUseCase(
+    private val repository: AmbienceRepository,
+) {
+    operator fun invoke(): Flow<Ambience> = repository.observeAmbienceUpdates()
+}
+
+/** How long one run of a scenario should take, from its action chain's delays and durations
+ * (see [estimatedRunMillis]). Reads the scenario's entries off the hub one request each, so it
+ * belongs alongside a run the user started, not on every list load. */
+class EstimateAmbienceRunTimeUseCase(
+    private val repository: AmbienceRepository,
+) {
+    suspend operator fun invoke(ambienceId: Int): DonaResult<Long> =
+        when (val detail = repository.getAutomationDetail(ambienceId)) {
+            is DonaResult.Success -> DonaResult.Success(estimatedRunMillis(detail.data.actions))
+            is DonaResult.Error -> detail
+        }
 }
 
 /**
