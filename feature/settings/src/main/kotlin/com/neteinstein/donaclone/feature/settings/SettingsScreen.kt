@@ -26,19 +26,24 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.neteinstein.donaclone.core.designsystem.component.SectionHeader
 import com.neteinstein.donaclone.core.designsystem.component.UpdateSection
 import com.neteinstein.donaclone.core.model.ThemeMode
 import org.koin.androidx.compose.koinViewModel
+
+private const val AUTHOR_URL = "https://pedrovicente.pt"
 
 @Composable
 fun SettingsRoute(
@@ -204,6 +209,28 @@ fun SettingsScreen(
                 trailingContent = { Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null) },
                 modifier = Modifier.clickable(onClick = onOpenAuditLog),
             )
+
+            MadeByFooter()
+        }
+    }
+}
+
+/** Credits at the very end of Settings. The site link opens in the browser. */
+@Composable
+private fun MadeByFooter() {
+    val uriHandler = LocalUriHandler.current
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            "Made by Pedro Vicente",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        // runCatching: openUri throws when no app on the phone can open a web link.
+        TextButton(onClick = { runCatching { uriHandler.openUri(AUTHOR_URL) } }) {
+            Text("pedrovicente.pt")
         }
     }
 }
