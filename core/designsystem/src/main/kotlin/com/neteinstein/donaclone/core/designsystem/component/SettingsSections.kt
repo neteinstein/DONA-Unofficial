@@ -37,7 +37,7 @@ fun SectionHeader(
 }
 
 /**
- * Button + live status for [UpdateStatus] - checks GitHub Releases and, if allowed, downloads and
+ * Button + live status for [UpdateStatus] - checks the release site and, if allowed, downloads and
  * installs a newer build. [KeepScreenOnWhile] keeps the screen awake while a check/download is in
  * flight - both run on a plain coroutine, not a background job, so nothing here survives the app
  * leaving the foreground; keeping the screen on for that whole stretch is what actually prevents

@@ -13,7 +13,7 @@ fun Throwable.toDonaFailure(): DonaFailure =
             DonaFailure.Unreachable(message, this)
         is DomotalkException.MalformedResponse -> DonaFailure.UnexpectedResponse(message, this)
         is DomotalkException.RequestFailed -> DonaFailure.RequestRejected(code, message, this)
-        // Not DPU-specific - covers e.g. UpdateRepositoryImpl's plain OkHttp calls to GitHub.
+        // Not DPU-specific - covers e.g. UpdateRepositoryImpl's plain OkHttp calls to the release site.
         is IOException -> DonaFailure.Unreachable(message, this)
         else -> DonaFailure.Unknown(message, this)
     }

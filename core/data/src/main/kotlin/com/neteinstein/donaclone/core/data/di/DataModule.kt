@@ -76,8 +76,7 @@ val dataModule =
             UpdateRepositoryImpl(
                 api = get(),
                 context = get(),
-                repoSlug = get(named("githubRepoSlug")),
-                downloadClient = get<OkHttpClient>(named("github")),
+                downloadClient = get<OkHttpClient>(named("releases")),
             )
         }
         single<UpdateInstaller> { UpdateInstallerImpl(context = get()) }

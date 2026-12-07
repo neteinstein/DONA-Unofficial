@@ -1,6 +1,6 @@
 # dona.pedrovicente.pt
 
-The app's public showcase page, plus the place people download it and its updates from.
+The DONA Unofficial App's public showcase page, plus the place people download it and its updates from.
 Because the GitHub repository is private, its release files can't be linked to directly,
 so a Cloudflare Worker serves both the page and the downloads:
 
@@ -8,7 +8,7 @@ so a Cloudflare Worker serves both the page and the downloads:
 | --- | --- |
 | `/` | The page (`src/index.html`) |
 | `/api/releases` | Every published version, newest first (the page's version list) |
-| `/api/releases/latest` | The newest version, shaped like GitHub's "latest release" response |
+| `/api/releases/latest` | The newest version, shaped like GitHub's "latest release" response (the app's update check) |
 | `/download/latest` | Redirect to the newest version's download |
 | `/download/<version>` | That version's APK, e.g. `/download/0.1.0.38` |
 
@@ -55,9 +55,11 @@ npx wrangler dev --var GITHUB_TOKEN:<token>
 `GITHUB_API` (default `https://api.github.com`) can point the Worker at a stand-in API
 for testing, e.g. `--var GITHUB_API:http://127.0.0.1:8788`.
 
-## Pointing the app's updater here
+## The app's update check
 
-`/api/releases/latest` has the same shape as the GitHub API response the in-app updater
-already parses (`tag_name`, `assets[].name`, `assets[].browser_download_url`), so the
-updater can use `https://dona.pedrovicente.pt/api/releases/latest` in place of the GitHub
-API, which it can't reach anonymously while the repository is private.
+The app's updater (`ReleasesApi` in `core:network`) reads
+`https://dona.pedrovicente.pt/api/releases/latest` and downloads the APK from the
+`browser_download_url` it returns. That response keeps the shape of GitHub's "latest
+release" response (`tag_name` as `v<versionName>.<buildNumber>`, `assets[].name`,
+`assets[].browser_download_url`), which the app parses. Keep it that way when changing
+the Worker: an incompatible change breaks the update check in every installed copy.

@@ -139,7 +139,7 @@ async function latestReleaseResponse(url, env, ctx) {
       published_at: latest.publishedAt,
       assets: [
         {
-          name: `DonaClone-${latest.version}.apk`,
+          name: `DONA-Unofficial-App-${latest.version}.apk`,
           size: latest.size,
           content_type: APK_TYPE,
           browser_download_url: `${url.origin}/download/${latest.version}`,
@@ -177,7 +177,7 @@ async function downloadResponse(request, url, env, ctx, version) {
 
   const headers = new Headers({
     "Content-Type": APK_TYPE,
-    "Content-Disposition": `attachment; filename="DONA-Clone-${version}.apk"`,
+    "Content-Disposition": `attachment; filename="DONA-Unofficial-App-${version}.apk"`,
     "Cache-Control": "public, max-age=31536000, immutable",
     "X-Content-Type-Options": "nosniff",
   });
@@ -269,7 +269,7 @@ function faviconResponse() {
 }
 
 const NOT_FOUND_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Not found · DONA Clone</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Not found · DONA Unofficial App</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#050d0b;color:#eafff4;
 font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:center}
