@@ -81,7 +81,7 @@ class HousesViewModel(
     }
 
     /**
-     * Checks GitHub Releases and, if a newer build exists, downloads it and launches the system
+     * Checks the release site and, if a newer build exists, downloads it and launches the system
      * installer - unless the OS will block that install outright, in which case this stops at
      * [UpdateStatus.SideloadingBlocked] without downloading anything.
      */

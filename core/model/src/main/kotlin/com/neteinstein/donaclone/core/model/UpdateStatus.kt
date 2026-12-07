@@ -11,7 +11,7 @@ sealed class UpdateStatus {
 
     data object Checking : UpdateStatus()
 
-    /** The installed build is already the latest one published on GitHub Releases. */
+    /** The installed build is already the latest one published on the release site. */
     data class UpToDate(val currentVersionName: String) : UpdateStatus()
 
     /** A newer build exists and is ready to be downloaded/installed on button tap. */

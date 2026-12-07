@@ -37,3 +37,4 @@ google-services.json
 __pycache__/
 *.pyc
 .pytest_cache/
+.kotlin/

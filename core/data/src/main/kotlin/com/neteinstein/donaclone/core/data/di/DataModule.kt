@@ -2,6 +2,8 @@ package com.neteinstein.donaclone.core.data.di
 
 import com.neteinstein.donaclone.core.data.actionconfirmation.ActionConfirmationRepositoryImpl
 import com.neteinstein.donaclone.core.data.ambience.AmbienceRepositoryImpl
+import com.neteinstein.donaclone.core.data.appautomation.AppAutomationMapper
+import com.neteinstein.donaclone.core.data.appautomation.AppAutomationRepositoryImpl
 import com.neteinstein.donaclone.core.data.auditlog.AuditLogRepositoryImpl
 import com.neteinstein.donaclone.core.data.auth.AuthRepositoryImpl
 import com.neteinstein.donaclone.core.data.biometric.BiometricRepositoryImpl
@@ -20,6 +22,7 @@ import com.neteinstein.donaclone.core.data.user.RoleRepositoryImpl
 import com.neteinstein.donaclone.core.data.user.UserRepositoryImpl
 import com.neteinstein.donaclone.core.domain.repository.ActionConfirmationRepository
 import com.neteinstein.donaclone.core.domain.repository.AmbienceRepository
+import com.neteinstein.donaclone.core.domain.repository.AppAutomationRepository
 import com.neteinstein.donaclone.core.domain.repository.AuditLogRepository
 import com.neteinstein.donaclone.core.domain.repository.AuthRepository
 import com.neteinstein.donaclone.core.domain.repository.BiometricRepository
@@ -76,9 +79,10 @@ val dataModule =
             UpdateRepositoryImpl(
                 api = get(),
                 context = get(),
-                repoSlug = get(named("githubRepoSlug")),
-                downloadClient = get<OkHttpClient>(named("github")),
+                downloadClient = get<OkHttpClient>(named("releases")),
             )
         }
         single<UpdateInstaller> { UpdateInstallerImpl(context = get()) }
+        single { AppAutomationMapper() }
+        single<AppAutomationRepository> { AppAutomationRepositoryImpl(dao = get(), mapper = get()) }
     }

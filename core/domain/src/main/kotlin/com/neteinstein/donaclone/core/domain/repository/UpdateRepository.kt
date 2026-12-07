@@ -5,10 +5,10 @@ import com.neteinstein.donaclone.core.model.AppUpdate
 import com.neteinstein.donaclone.core.model.UpdateAvailability
 import java.io.File
 
-/** Boundary between the update-check logic and GitHub Releases (production: `UpdateRepositoryImpl`). */
+/** Boundary between the update-check logic and the release site (production: `UpdateRepositoryImpl`). */
 interface UpdateRepository {
     /**
-     * Compares the installed build's version code against GitHub's latest release and returns
+     * Compares the installed build's version code against the release site's latest release and returns
      * which [UpdateAvailability] case applies.
      */
     suspend fun checkForUpdate(): DonaResult<UpdateAvailability>

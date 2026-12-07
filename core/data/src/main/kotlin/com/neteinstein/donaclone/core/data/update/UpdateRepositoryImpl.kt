@@ -6,8 +6,8 @@ import com.neteinstein.donaclone.core.data.mapper.donaResultCatching
 import com.neteinstein.donaclone.core.domain.repository.UpdateRepository
 import com.neteinstein.donaclone.core.model.AppUpdate
 import com.neteinstein.donaclone.core.model.UpdateAvailability
-import com.neteinstein.donaclone.core.network.api.GitHubApi
-import com.neteinstein.donaclone.core.network.dto.GitHubReleaseDto
+import com.neteinstein.donaclone.core.network.api.ReleasesApi
+import com.neteinstein.donaclone.core.network.dto.ReleaseDto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -16,8 +16,8 @@ import java.io.File
 import java.io.IOException
 
 /**
- * [UpdateRepository] backed by the public GitHub Releases REST API for this project's own repo —
- * see `.github/workflows/release.yml` for how each release and its signed APK asset are produced.
+ * [UpdateRepository] backed by the app's release site ([ReleasesApi]) — see
+ * `.github/workflows/release.yml` for how each release and its signed APK asset are produced.
  *
  * Release tags are `"v<versionName>.<buildNumber>"` (see the release workflow's `release_tag`
  * step) — [AppUpdate.versionCode] is parsed from the tag's trailing numeric segment (the CI run
@@ -26,15 +26,14 @@ import java.io.IOException
  * detect whether a newer build exists.
  */
 class UpdateRepositoryImpl(
-    private val api: GitHubApi,
+    private val api: ReleasesApi,
     private val context: Context,
-    private val repoSlug: String,
     private val downloadClient: OkHttpClient,
 ) : UpdateRepository {
     override suspend fun checkForUpdate(): DonaResult<UpdateAvailability> =
         withContext(Dispatchers.IO) {
             donaResultCatching {
-                val update = parseGitHubRelease(api.getLatestRelease(repoSlug))
+                val update = parseRelease(api.getLatestRelease())
                 if (update.versionCode > currentVersionCode()) {
                     UpdateAvailability.Available(update)
                 } else {
@@ -99,11 +98,11 @@ class UpdateRepositoryImpl(
 }
 
 /**
- * Parses a GitHub "get the latest release" API response into an [AppUpdate]. Kept as a standalone
+ * Parses the release site's "latest release" response into an [AppUpdate]. Kept as a standalone
  * top-level function (rather than a private method) so it's directly unit-testable without
  * mocking [Context] or the network.
  */
-internal fun parseGitHubRelease(release: GitHubReleaseDto): AppUpdate {
+internal fun parseRelease(release: ReleaseDto): AppUpdate {
     val versionName = release.tagName.removePrefix("v")
     val versionCode =
         versionName.substringAfterLast('.').toIntOrNull()

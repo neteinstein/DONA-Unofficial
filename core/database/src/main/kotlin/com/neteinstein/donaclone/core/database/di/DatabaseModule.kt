@@ -26,6 +26,7 @@ val databaseModule =
                 .build()
         }
         single { get<DonaDatabase>().houseDao() }
+        single { get<DonaDatabase>().appAutomationDao() }
         single { SessionPreferences(androidContext().sessionDataStore) }
         single { ThemePreferences(androidContext().sessionDataStore) }
         single { BiometricPreferences(androidContext().sessionDataStore) }

@@ -74,6 +74,8 @@ fun MainScreen(
     onLoggedOut: () -> Unit,
     onCreateAutomation: () -> Unit,
     onOpenAutomationDetail: (Int) -> Unit,
+    onCreateAppAutomation: () -> Unit,
+    onOpenAppAutomation: (Long) -> Unit,
 ) {
     val innerNavController = rememberNavController()
 
@@ -113,6 +115,8 @@ fun MainScreen(
                 AmbiencesRoute(
                     onCreateAutomation = onCreateAutomation,
                     onOpenAutomationDetail = onOpenAutomationDetail,
+                    onCreateAppAutomation = onCreateAppAutomation,
+                    onOpenAppAutomation = onOpenAppAutomation,
                 )
             }
             composable(TopLevelDestination.SETTINGS.route) {

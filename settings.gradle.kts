@@ -26,6 +26,7 @@ include(":core:domain")
 include(":core:data")
 include(":core:designsystem")
 include(":core:testing")
+include(":core:automation")
 
 include(":feature:login")
 include(":feature:houses")

@@ -26,19 +26,25 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.neteinstein.donaclone.core.designsystem.component.SectionHeader
 import com.neteinstein.donaclone.core.designsystem.component.UpdateSection
 import com.neteinstein.donaclone.core.model.ThemeMode
 import org.koin.androidx.compose.koinViewModel
+
+private const val AUTHOR_URL = "https://pedrovicente.pt"
+private const val DONA_URL = "https://dona.life"
 
 @Composable
 fun SettingsRoute(
@@ -204,6 +210,38 @@ fun SettingsScreen(
                 trailingContent = { Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null) },
                 modifier = Modifier.clickable(onClick = onOpenAuditLog),
             )
+
+            MadeByFooter()
+        }
+    }
+}
+
+/** Credits at the very end of Settings. The links open in the browser. */
+@Composable
+private fun MadeByFooter() {
+    val uriHandler = LocalUriHandler.current
+    // runCatching: openUri throws when no app on the phone can open a web link.
+    val open = { url: String -> runCatching { uriHandler.openUri(url) } }
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            "The unofficial app for",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = { open(DONA_URL) }) {
+            Text("dona.life")
+        }
+        Text(
+            "Made by Pedro Vicente",
+            modifier = Modifier.padding(top = 8.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = { open(AUTHOR_URL) }) {
+            Text("pedrovicente.pt")
         }
     }
 }

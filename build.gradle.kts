@@ -27,6 +27,7 @@ dependencies {
     kover(project(":core:domain"))
     kover(project(":core:data"))
     kover(project(":core:designsystem"))
+    kover(project(":core:automation"))
     kover(project(":feature:login"))
     kover(project(":feature:houses"))
     kover(project(":feature:devices"))

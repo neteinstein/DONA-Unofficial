@@ -1,0 +1,28 @@
+// The dona.pedrovicente.pt showcase site: one Worker that serves the page and the app's APKs.
+// See README.md in this folder for how to deploy it and configure its GitHub token.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "dona",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-07",
+
+  // index.html is imported by the Worker as a string.
+  "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": true }],
+
+  "routes": [{ "pattern": "dona.pedrovicente.pt", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+
+  "vars": {
+    // The private repository whose GitHub releases are offered for download.
+    "GITHUB_REPO": "neteinstein/DONA-Unofficial"
+  },
+  // Secret, set with `npx wrangler secret put GITHUB_TOKEN` (never committed):
+  //   GITHUB_TOKEN  a fine-grained token with read-only "Contents" access to GITHUB_REPO only.
+
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": true },
+    "traces": { "enabled": true }
+  }
+}

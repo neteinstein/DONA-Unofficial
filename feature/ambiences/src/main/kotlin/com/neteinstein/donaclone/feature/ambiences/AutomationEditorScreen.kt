@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.VerticalAlignCenter
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -451,12 +452,7 @@ private fun EntryConfigScreen(
                         val selected = type == option
                         TextButton(
                             onClick = { type = option },
-                            colors =
-                                if (selected) {
-                                    ButtonDefaults.textButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-                                } else {
-                                    ButtonDefaults.textButtonColors()
-                                },
+                            colors = optionButtonColors(selected),
                         ) {
                             Text(if (option == AutomationEntryType.BY_DEVICE) "By device" else "Timed")
                         }
@@ -586,12 +582,7 @@ private fun EntryConfigScreen(
                             val selected = triggerEvent == value
                             TextButton(
                                 onClick = { triggerEvent = value },
-                                colors =
-                                    if (selected) {
-                                        ButtonDefaults.textButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-                                    } else {
-                                        ButtonDefaults.textButtonColors()
-                                    },
+                                colors = optionButtonColors(selected),
                             ) { Text(label) }
                         }
                     }
@@ -616,12 +607,7 @@ private fun EntryConfigScreen(
                                         val selected = shutterMode == value
                                         TextButton(
                                             onClick = { shutterMode = value },
-                                            colors =
-                                                if (selected) {
-                                                    ButtonDefaults.textButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-                                                } else {
-                                                    ButtonDefaults.textButtonColors()
-                                                },
+                                            colors = optionButtonColors(selected),
                                         ) { Text(label) }
                                     }
                             }
@@ -714,12 +700,7 @@ private fun EntryConfigScreen(
                                 onClick = {
                                     daysOfWeek = if (selected) daysOfWeek - index else daysOfWeek + index
                                 },
-                                colors =
-                                    if (selected) {
-                                        ButtonDefaults.textButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-                                    } else {
-                                        ButtonDefaults.textButtonColors()
-                                    },
+                                colors = optionButtonColors(selected),
                             ) { Text(label) }
                         }
                     }
@@ -759,6 +740,20 @@ private fun DevicePickerCell(
         )
     }
 }
+
+/** Colors for one [TextButton] in a row of options: the selected one gets a filled container, and
+ * content in that container's own "on" color. The default text-button content color (primary)
+ * doesn't read on primaryContainer in every system palette. */
+@Composable
+private fun optionButtonColors(selected: Boolean): ButtonColors =
+    if (selected) {
+        ButtonDefaults.textButtonColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+    } else {
+        ButtonDefaults.textButtonColors()
+    }
 
 /** Monday..Sunday, matching [AutomationEntryDraft.daysOfWeek]'s 0=Monday..6=Sunday convention. */
 private val DAY_LABELS = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")

@@ -68,6 +68,10 @@ fun SceneCard(
             },
         label = "scene-card-color",
     )
+    // Paired with the target container, not read off the animated one: contentColorFor() only
+    // recognizes exact scheme colors, and the in-between frames of the fade are neither.
+    val contentColor =
+        if (isPlaying) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
 
     val transition = rememberInfiniteTransition(label = "scene-icon-pulse")
     val iconScale by transition.animateFloat(
@@ -91,7 +95,7 @@ fun SceneCard(
                     onLongClick = onLongClick,
                 ),
         shape = RoundedCornerShape(percent = 50),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
+        colors = CardDefaults.cardColors(containerColor = containerColor, contentColor = contentColor),
     ) {
         Row(
             modifier =
@@ -103,7 +107,9 @@ fun SceneCard(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                // The accent reads on the idle surfaceVariant, but not on primaryContainer in every
+                // palette (a monochrome one makes both near-white in dark theme).
+                tint = if (isPlaying) contentColor else MaterialTheme.colorScheme.primary,
                 modifier =
                     Modifier
                         .size(32.dp)
@@ -125,7 +131,6 @@ fun SceneCard(
                     Text(
                         text = runningLabel(timedRunStart, timedRunDuration),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                 }
             }
@@ -134,12 +139,13 @@ fun SceneCard(
                     startedAtMillis = timedRunStart ?: 0L,
                     durationMillis = timedRunDuration,
                     action = InterruptAction.STOP,
+                    color = contentColor,
                 )
             } else {
                 Icon(
                     imageVector = Icons.Filled.PlayArrow,
                     contentDescription = "Run",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = contentColor,
                 )
             }
         }

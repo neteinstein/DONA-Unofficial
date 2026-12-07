@@ -1,5 +1,8 @@
 # DONA Clone
 
+> The unofficial app for [DONA](https://dona.life) home systems. Made independently,
+> not affiliated with WinWel.
+
 A native Android app that replaces the **WinWel DONA** home-automation app for the
 existing physical hub ("DPU") already installed in the house it was built for. The
 vendor is discontinuing the original app; this project exists so the owner doesn't
@@ -20,6 +23,17 @@ account, and no telemetry involved.
 - Lets you control switches, dimmers and shutters, and fire momentary
   outputs (locks, sirens, chimes).
 - Lists and triggers "Scenarios" (scenes/ambiences).
+- **App based automations**, which the phone runs rather than the hub, because the
+  hub can't know where the phone is: when you arrive at or leave a place (a circle of
+  100 m to 5 km, using Google Play services geofencing), at sunrise or sunset (with an
+  offset, worked out on the phone), or when the phone joins or leaves a Wi-Fi network.
+  Each one runs hub scenes and/or switches lights and sockets, sets dimmers, and opens,
+  closes or positions blinds and garage doors. They work with the app closed: the phone
+  signs in to the hub just for the run (or uses the app's session if it's open on that
+  house) and shows a quiet notification afterwards. They need location "all the time"
+  for location and Wi-Fi triggers, and work best with "Alarms & reminders" allowed for
+  sun triggers. A Wi-Fi disconnect only counts after two minutes off the network, and
+  with the app closed Android can take up to 15 minutes to let it notice.
 
 **Not implemented, on purpose:** alarms (arm/disarm panel), camera surveillance, the
 video door intercom, and the "external app" delegation the original app used for sound
