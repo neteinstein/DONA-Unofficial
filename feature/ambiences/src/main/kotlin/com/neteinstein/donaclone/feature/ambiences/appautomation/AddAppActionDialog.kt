@@ -130,13 +130,15 @@ internal fun AddAppActionDialog(
 }
 
 @Composable
-private fun PickerRow(
+internal fun PickerRow(
     title: String,
     icon: ImageVector,
     onClick: () -> Unit,
+    supporting: String? = null,
 ) {
     ListItem(
         headlineContent = { Text(title) },
+        supportingContent = supporting?.let { { Text(it) } },
         leadingContent = { Icon(icon, contentDescription = null) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.clickable(onClick = onClick),

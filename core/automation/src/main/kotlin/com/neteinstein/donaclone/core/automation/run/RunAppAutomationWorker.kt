@@ -14,6 +14,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.neteinstein.donaclone.core.common.DonaFailure
 import com.neteinstein.donaclone.core.common.DonaResult
+import com.neteinstein.donaclone.core.domain.usecase.AppAutomationOutcome
 import com.neteinstein.donaclone.core.domain.usecase.GetAppAutomationUseCase
 import com.neteinstein.donaclone.core.domain.usecase.RunAppAutomationUseCase
 import org.koin.core.component.KoinComponent
@@ -22,10 +23,11 @@ import timber.log.Timber
 import java.util.concurrent.TimeUnit
 
 /**
- * Runs one app automation's actions once its trigger fired. Goes through WorkManager rather than
- * straight from the broadcast because a run means signing in to the hub, which can take longer
- * than a broadcast may, and because it can wait for a network and retry when the hub can't be
- * reached (the phone is often between networks right when you arrive or leave).
+ * Runs one app automation once its trigger fired: checks its conditions, then sends its
+ * actions. Goes through WorkManager rather than straight from the broadcast because a run means
+ * signing in to the hub, which can take longer than a broadcast may, and because it can wait for
+ * a network and retry when the hub can't be reached (the phone is often between networks right
+ * when you arrive or leave).
  */
 class RunAppAutomationWorker(
     context: Context,
@@ -43,7 +45,12 @@ class RunAppAutomationWorker(
 
         return when (val result = runAppAutomation(automation)) {
             is DonaResult.Success -> {
-                notifications.showResult(automation, failureMessage = null)
+                when (val outcome = result.data) {
+                    is AppAutomationOutcome.Ran -> notifications.showResult(automation, failureMessage = null)
+                    // Not worth a notification: "it's not dark yet" is the automation doing its job.
+                    is AppAutomationOutcome.Skipped ->
+                        Timber.i("App automation %d skipped: %s doesn't hold", automation.id, outcome.unmet)
+                }
                 Result.success()
             }
             is DonaResult.Error -> {

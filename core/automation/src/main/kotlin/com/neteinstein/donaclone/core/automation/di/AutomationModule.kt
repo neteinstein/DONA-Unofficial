@@ -5,9 +5,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.neteinstein.donaclone.core.automation.AppAutomationSchedulerImpl
 import com.neteinstein.donaclone.core.automation.AppAutomationsStarter
 import com.neteinstein.donaclone.core.automation.PhoneContextRepositoryImpl
+import com.neteinstein.donaclone.core.automation.alarm.TriggerAlarmScheduler
 import com.neteinstein.donaclone.core.automation.geofence.GeofenceRegistrar
 import com.neteinstein.donaclone.core.automation.run.AppAutomationNotifications
-import com.neteinstein.donaclone.core.automation.sun.SunAlarmScheduler
 import com.neteinstein.donaclone.core.automation.wifi.WifiReader
 import com.neteinstein.donaclone.core.automation.wifi.WifiStateTracker
 import com.neteinstein.donaclone.core.automation.wifi.WifiWatcher
@@ -25,7 +25,7 @@ val automationModule =
     module {
         single { AppAutomationNotifications(androidContext()) }
         single { GeofenceRegistrar(androidContext()) }
-        single { SunAlarmScheduler(context = androidContext(), clock = get()) }
+        single { TriggerAlarmScheduler(context = androidContext(), clock = get()) }
         single { WifiReader(androidContext()) }
         single {
             WifiStateTracker(
@@ -41,7 +41,7 @@ val automationModule =
             AppAutomationSchedulerImpl(
                 context = androidContext(),
                 geofences = get(),
-                sunAlarms = get(),
+                alarms = get(),
                 wifiWatcher = get(),
                 store = androidContext().appAutomationStateStore,
             )

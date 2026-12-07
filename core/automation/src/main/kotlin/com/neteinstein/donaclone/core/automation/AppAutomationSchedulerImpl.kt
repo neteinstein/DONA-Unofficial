@@ -8,8 +8,8 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.neteinstein.donaclone.core.automation.alarm.TriggerAlarmScheduler
 import com.neteinstein.donaclone.core.automation.geofence.GeofenceRegistrar
-import com.neteinstein.donaclone.core.automation.sun.SunAlarmScheduler
 import com.neteinstein.donaclone.core.automation.wifi.WifiWatcher
 import com.neteinstein.donaclone.core.domain.repository.AppAutomationScheduler
 import com.neteinstein.donaclone.core.model.AppAutomation
@@ -17,20 +17,21 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.security.MessageDigest
+import java.util.TimeZone
 
 /**
- * Hands the automations to [GeofenceRegistrar], [SunAlarmScheduler] and [WifiWatcher].
+ * Hands the automations to [GeofenceRegistrar], [TriggerAlarmScheduler] and [WifiWatcher].
  *
  * Callers sync freely (every app start, every return to the automations list), so this skips the
  * work when nothing that matters changed since the last successful sync: the automations, the
- * permissions they need, whether location is on, the boot (a reboot wipes geofences and alarms)
+ * permissions they need, whether location is on, the time zone, the boot (a reboot wipes geofences and alarms)
  * and the app version (so does an update). Re-adding geofences for no reason isn't free: it
  * makes Play services work out afresh whether the phone is inside each one.
  */
 class AppAutomationSchedulerImpl(
     private val context: Context,
     private val geofences: GeofenceRegistrar,
-    private val sunAlarms: SunAlarmScheduler,
+    private val alarms: TriggerAlarmScheduler,
     private val wifiWatcher: WifiWatcher,
     private val store: DataStore<Preferences>,
 ) : AppAutomationScheduler {
@@ -44,7 +45,7 @@ class AppAutomationSchedulerImpl(
             // Each part runs even if an earlier one failed; only a clean sync is remembered, so a
             // failure gets another go at the next sync.
             val geofencesOk = geofences.sync(automations)
-            val alarmsOk = sunAlarms.sync(automations)
+            val alarmsOk = alarms.sync(automations)
             val wifiOk = wifiWatcher.sync(automations)
             if (geofencesOk && alarmsOk && wifiOk) {
                 store.edit { it[LAST_SYNC_SIGNATURE] = signature }
@@ -67,6 +68,8 @@ class AppAutomationSchedulerImpl(
                 Permissions.hasBackgroundLocation(context),
                 Permissions.canScheduleExactAlarms(context),
                 Permissions.isLocationEnabled(context),
+                // Clock-time alarms are worked out in the phone's zone.
+                TimeZone.getDefault().id,
                 Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0),
                 appLastUpdated(),
             )

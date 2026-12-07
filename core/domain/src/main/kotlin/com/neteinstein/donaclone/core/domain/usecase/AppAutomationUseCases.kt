@@ -3,6 +3,8 @@ package com.neteinstein.donaclone.core.domain.usecase
 import com.neteinstein.donaclone.core.common.Clock
 import com.neteinstein.donaclone.core.common.DonaFailure
 import com.neteinstein.donaclone.core.common.DonaResult
+import com.neteinstein.donaclone.core.domain.appautomation.AppConditions
+import com.neteinstein.donaclone.core.domain.appautomation.TriggerTimes
 import com.neteinstein.donaclone.core.domain.repository.AmbienceRepository
 import com.neteinstein.donaclone.core.domain.repository.AppAutomationRepository
 import com.neteinstein.donaclone.core.domain.repository.AppAutomationScheduler
@@ -10,13 +12,13 @@ import com.neteinstein.donaclone.core.domain.repository.AuthRepository
 import com.neteinstein.donaclone.core.domain.repository.DeviceRepository
 import com.neteinstein.donaclone.core.domain.repository.HouseRepository
 import com.neteinstein.donaclone.core.domain.repository.PhoneContextRepository
-import com.neteinstein.donaclone.core.domain.sun.SunCalculator
 import com.neteinstein.donaclone.core.model.AppAction
 import com.neteinstein.donaclone.core.model.AppAutomation
+import com.neteinstein.donaclone.core.model.AppCondition
 import com.neteinstein.donaclone.core.model.AppTrigger
+import com.neteinstein.donaclone.core.model.Device
 import com.neteinstein.donaclone.core.model.GeoPoint
 import com.neteinstein.donaclone.core.model.SessionStatus
-import com.neteinstein.donaclone.core.model.SunEvent
 import com.neteinstein.donaclone.core.model.WifiTransition
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
@@ -27,6 +29,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.time.Instant
 
 /** The open house's app automations, following the user when they switch house. */
 class ObserveAppAutomationsUseCase(
@@ -118,9 +121,24 @@ class GetWifiTriggeredAutomationsUseCase(
     }
 }
 
+/** How a run went, when it didn't fail. */
+sealed interface AppAutomationOutcome {
+    /** Every action was sent. */
+    data object Ran : AppAutomationOutcome
+
+    /** [unmet] didn't hold, so nothing was sent. */
+    data class Skipped(
+        val unmet: AppCondition,
+    ) : AppAutomationOutcome
+}
+
 /**
  * Sends an app automation's actions to its house's hub, the way the app would if the user tapped
  * them, in list order. One failed action doesn't stop the rest; the first failure is reported.
+ *
+ * First, unless told not to, it checks the automation's conditions: the phone's own ones (the
+ * time, the sun, where the phone is, its Wi-Fi) before connecting to anything, so a run that's
+ * going to be skipped doesn't sign in for nothing, and then the device states, from the hub.
  *
  * Runs in the background, often with the app closed, so it brings its own connection: it uses
  * the app's session when that's already for the right house (reconnecting it if the socket
@@ -135,11 +153,20 @@ class RunAppAutomationUseCase(
     private val houseRepository: HouseRepository,
     private val deviceRepository: DeviceRepository,
     private val ambienceRepository: AmbienceRepository,
+    private val phoneContextRepository: PhoneContextRepository,
+    private val clock: Clock,
 ) {
     private val mutex = Mutex()
 
-    suspend operator fun invoke(automation: AppAutomation): DonaResult<Unit> {
+    /** [checkConditions] false sends the actions whatever the conditions say ("run now"). */
+    suspend operator fun invoke(
+        automation: AppAutomation,
+        checkConditions: Boolean = true,
+    ): DonaResult<AppAutomationOutcome> {
         mutex.withLock {
+            val conditions = if (checkConditions) automation.conditions else emptyList()
+            firstUnmetOnPhone(conditions.filterNot { it.needsHub })?.let { return DonaResult.Success(AppAutomationOutcome.Skipped(it)) }
+
             val session = authRepository.currentSession
             if (session != null && session.houseName != automation.houseName) {
                 return DonaResult.Error(
@@ -158,11 +185,76 @@ class RunAppAutomationUseCase(
                 signedInForThisRun = session == null
             }
             try {
-                return runActions(automation.actions)
+                val deviceConditions = conditions.filterIsInstance<AppCondition.DeviceState>()
+                if (deviceConditions.isNotEmpty()) {
+                    val devices =
+                        when (val states = deviceStates(deviceConditions)) {
+                            is DonaResult.Error -> return states
+                            is DonaResult.Success -> states.data
+                        }
+                    deviceConditions
+                        .firstOrNull { !AppConditions.deviceHolds(it, devices) }
+                        ?.let { return DonaResult.Success(AppAutomationOutcome.Skipped(it)) }
+                }
+                return when (val sent = runActions(automation.actions)) {
+                    is DonaResult.Error -> sent
+                    is DonaResult.Success -> DonaResult.Success(AppAutomationOutcome.Ran)
+                }
             } finally {
                 if (signedInForThisRun) withContext(NonCancellable) { authRepository.logout() }
             }
         }
+    }
+
+    /** The first of [conditions] (none needing the hub) that doesn't hold right now. The
+     * location is only looked up if a condition needs it: it can take a few seconds. */
+    private suspend fun firstUnmetOnPhone(conditions: List<AppCondition>): AppCondition? {
+        val nowMillis = clock.nowMillis()
+        val now = Instant.ofEpochMilli(nowMillis).atZone(clock.zone())
+        var location: GeoPoint? = null
+        var locationLookedUp = false
+        // The slow one last, so a quick "no" doesn't wait for a location fix.
+        for (condition in conditions.sortedBy { it is AppCondition.Location }) {
+            val holds =
+                when (condition) {
+                    is AppCondition.TimeWindow -> AppConditions.timeWindowHolds(condition, now)
+                    is AppCondition.Sun -> AppConditions.sunHolds(condition, nowMillis)
+                    is AppCondition.Wifi -> AppConditions.wifiHolds(condition, phoneContextRepository.currentWifiSsid())
+                    is AppCondition.Location -> {
+                        if (!locationLookedUp) {
+                            location = phoneContextRepository.currentLocation()
+                            locationLookedUp = true
+                        }
+                        AppConditions.locationHolds(condition, location)
+                    }
+                    is AppCondition.DeviceState -> true
+                }
+            if (!holds) return condition
+        }
+        return null
+    }
+
+    /** The current state of the devices [conditions] look at: outputs, plus inputs if needed. */
+    private suspend fun deviceStates(conditions: List<AppCondition.DeviceState>): DonaResult<List<Device>> {
+        val outputs =
+            if (conditions.any { !it.kind.isInput }) {
+                when (val result = deviceRepository.getOutputDevices()) {
+                    is DonaResult.Error -> return result
+                    is DonaResult.Success -> result.data
+                }
+            } else {
+                emptyList()
+            }
+        val inputs =
+            if (conditions.any { it.kind.isInput }) {
+                when (val result = deviceRepository.getInputDevices()) {
+                    is DonaResult.Error -> return result
+                    is DonaResult.Success -> result.data
+                }
+            } else {
+                emptyList()
+            }
+        return DonaResult.Success(outputs + inputs)
     }
 
     private suspend fun runActions(actions: List<AppAction>): DonaResult<Unit> {
@@ -198,13 +290,10 @@ class GetCurrentWifiSsidUseCase(
     operator fun invoke(): String? = repository.currentWifiSsid()
 }
 
-/** When a sun trigger will next fire, as epoch millis (see [SunCalculator.next]). */
-class GetNextSunEventUseCase(
+/** When a sunrise/sunset or clock-time trigger will next fire, as epoch millis; null for
+ * other triggers (see [TriggerTimes.next]). */
+class GetNextTriggerTimeUseCase(
     private val clock: Clock,
 ) {
-    operator fun invoke(
-        event: SunEvent,
-        location: GeoPoint,
-        offsetMinutes: Int,
-    ): Long? = SunCalculator.next(event, location, offsetMinutes, afterMillis = clock.nowMillis())
+    operator fun invoke(trigger: AppTrigger): Long? = TriggerTimes.next(trigger, afterMillis = clock.nowMillis(), zone = clock.zone())
 }

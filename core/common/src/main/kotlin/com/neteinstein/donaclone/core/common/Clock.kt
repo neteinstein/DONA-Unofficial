@@ -1,5 +1,7 @@
 package com.neteinstein.donaclone.core.common
 
+import java.time.ZoneId
+
 /**
  * Testable indirection over the wall clock, for the same reason as [DispatcherProvider]: a
  * ViewModel that estimates how far along something is (a blind mid-travel, a scenario mid-run)
@@ -10,6 +12,9 @@ package com.neteinstein.donaclone.core.common
  */
 fun interface Clock {
     fun nowMillis(): Long
+
+    /** The phone's time zone, for anything set by the clock on the wall ("at 07:30"). */
+    fun zone(): ZoneId = ZoneId.systemDefault()
 }
 
 class DefaultClock : Clock {

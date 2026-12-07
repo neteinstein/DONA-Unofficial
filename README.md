@@ -26,13 +26,19 @@ account, and no telemetry involved.
 - **App based automations**, which the phone runs rather than the hub, because the
   hub can't know where the phone is: when you arrive at or leave a place (a circle of
   100 m to 5 km, using Google Play services geofencing), at sunrise or sunset (with an
-  offset, worked out on the phone), or when the phone joins or leaves a Wi-Fi network.
-  Each one runs hub scenes and/or switches lights and sockets, sets dimmers, and opens,
+  offset, worked out on the phone), at a time of day on chosen days, or when the phone
+  joins or leaves a Wi-Fi network. Each one can also have any number of conditions,
+  all of which must hold for it to run: a time window, dark or daylight, being at or away
+  from home, being on a Wi-Fi network or not, and the state of any number of hub devices
+  (a light on or off, a dimmer or blind at or above/below a level, a sensor active, a
+  reading above/below a value). Device states are read from the hub once the phone has
+  signed in for the run; if a condition doesn't hold, nothing is sent and no notification
+  is shown. Each one runs hub scenes and/or switches lights and sockets, sets dimmers, and opens,
   closes or positions blinds and garage doors. They work with the app closed: the phone
   signs in to the hub just for the run (or uses the app's session if it's open on that
   house) and shows a quiet notification afterwards. They need location "all the time"
-  for location and Wi-Fi triggers, and work best with "Alarms & reminders" allowed for
-  sun triggers. A Wi-Fi disconnect only counts after two minutes off the network, and
+  for location and Wi-Fi triggers or conditions, and work best with "Alarms & reminders"
+  allowed for sun and time triggers. A Wi-Fi disconnect only counts after two minutes off the network, and
   with the app closed Android can take up to 15 minutes to let it notice.
 
 **Not implemented, on purpose:** alarms (arm/disarm panel), camera surveillance, the

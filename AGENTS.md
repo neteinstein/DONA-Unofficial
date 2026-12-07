@@ -68,7 +68,7 @@ core/
   testing/               Shared test fixtures (currently just re-exports the test
                          libraries as `api` so feature/core modules get them for free).
   automation/            Background side of app-based automations (ones the phone runs,
-                         not the hub): Play services geofences, sunrise/sunset alarms,
+                         not the hub): Play services geofences, sun/clock-time alarms,
                          Wi-Fi watching, boot/update re-registration, and the WorkManager
                          worker that signs in and sends the actions. Implements
                          `AppAutomationScheduler` and `PhoneContextRepository`.
