@@ -21,6 +21,7 @@ import com.neteinstein.donaclone.core.domain.usecase.GetCurrentSessionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveSessionStateUseCase
 import com.neteinstein.donaclone.core.model.SessionStatus
 import com.neteinstein.donaclone.feature.ambiences.AutomationEditorRoute
+import com.neteinstein.donaclone.feature.ambiences.appautomation.AppAutomationEditorRoute
 import com.neteinstein.donaclone.feature.devices.DeviceDetailRoute
 import com.neteinstein.donaclone.feature.houses.HousesRoute
 import com.neteinstein.donaclone.feature.login.LoginRoute
@@ -39,6 +40,8 @@ object DonaDestinations {
     const val AUTOMATION_EDITOR = "automation_editor"
     const val AUTOMATION_DETAIL_ARG = "ambienceId"
     const val AUTOMATION_DETAIL = "automation_detail/{$AUTOMATION_DETAIL_ARG}"
+    const val APP_AUTOMATION_ARG = "appAutomationId"
+    const val APP_AUTOMATION_EDITOR = "app_automation_editor?$APP_AUTOMATION_ARG={$APP_AUTOMATION_ARG}"
     const val AUDIT_LOG = "audit_log"
     const val MANAGE_USERS = "manage_users"
     const val SHUTTER_FIXER = "shutter_fixer"
@@ -50,6 +53,10 @@ object DonaDestinations {
     fun deviceDetailRoute(deviceId: Int) = "device_detail/$deviceId"
 
     fun automationDetailRoute(ambienceId: Int) = "automation_detail/$ambienceId"
+
+    /** The app-automation editor: a new one with no [id], otherwise that one. */
+    fun appAutomationEditorRoute(id: Long? = null) =
+        if (id == null) "app_automation_editor" else "app_automation_editor?$APP_AUTOMATION_ARG=$id"
 }
 
 @Composable
@@ -67,6 +74,7 @@ fun DonaNavHost(navController: NavHostController = rememberNavController()) {
             backStackEntry?.destination?.route?.let { route ->
                 route == DonaDestinations.MAIN || route == DonaDestinations.DEVICE_DETAIL ||
                     route == DonaDestinations.AUTOMATION_EDITOR || route == DonaDestinations.AUTOMATION_DETAIL ||
+                    route == DonaDestinations.APP_AUTOMATION_EDITOR ||
                     route == DonaDestinations.AUDIT_LOG || route == DonaDestinations.MANAGE_USERS ||
                     route == DonaDestinations.SHUTTER_FIXER
             } == true
@@ -134,6 +142,8 @@ fun DonaNavHost(navController: NavHostController = rememberNavController()) {
                 onOpenAutomationDetail = { ambienceId ->
                     navController.navigate(DonaDestinations.automationDetailRoute(ambienceId))
                 },
+                onCreateAppAutomation = { navController.navigate(DonaDestinations.appAutomationEditorRoute()) },
+                onOpenAppAutomation = { id -> navController.navigate(DonaDestinations.appAutomationEditorRoute(id)) },
             )
         }
 
@@ -167,6 +177,20 @@ fun DonaNavHost(navController: NavHostController = rememberNavController()) {
         ) { backStack ->
             val ambienceId = backStack.arguments?.getInt(DonaDestinations.AUTOMATION_DETAIL_ARG) ?: return@composable
             AutomationEditorRoute(ambienceId = ambienceId, onDone = { navController.popBackStack() })
+        }
+
+        composable(
+            DonaDestinations.APP_AUTOMATION_EDITOR,
+            arguments =
+                listOf(
+                    navArgument(DonaDestinations.APP_AUTOMATION_ARG) {
+                        type = NavType.LongType
+                        defaultValue = -1L
+                    },
+                ),
+        ) { backStack ->
+            val id = backStack.arguments?.getLong(DonaDestinations.APP_AUTOMATION_ARG)?.takeIf { it > 0 }
+            AppAutomationEditorRoute(automationId = id, onDone = { navController.popBackStack() })
         }
     }
 }

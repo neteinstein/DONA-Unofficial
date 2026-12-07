@@ -1,21 +1,29 @@
 package com.neteinstein.donaclone.feature.ambiences
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Hub
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,22 +34,38 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.neteinstein.donaclone.core.designsystem.component.EmptyState
 import com.neteinstein.donaclone.core.designsystem.component.ErrorState
 import com.neteinstein.donaclone.core.designsystem.component.LoadingState
 import com.neteinstein.donaclone.core.designsystem.component.SceneCard
 import com.neteinstein.donaclone.core.model.Ambience
+import com.neteinstein.donaclone.core.model.AppAutomation
+import com.neteinstein.donaclone.feature.ambiences.appautomation.AppAutomationCard
+import com.neteinstein.donaclone.feature.ambiences.appautomation.AppAutomationListViewModel
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
 fun AmbiencesRoute(
     onCreateAutomation: () -> Unit,
     onOpenAutomationDetail: (Int) -> Unit,
+    onCreateAppAutomation: () -> Unit,
+    onOpenAppAutomation: (Long) -> Unit,
     viewModel: AmbiencesViewModel = koinViewModel(),
+    appAutomationsViewModel: AppAutomationListViewModel = koinViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val appAutomations by appAutomationsViewModel.automations.collectAsState()
+    // Back from system settings, a permission an app automation needs may have changed.
+    LifecycleResumeEffect(Unit) {
+        appAutomationsViewModel.resync()
+        onPauseOrDispose { }
+    }
 
     AmbiencesScreen(
         uiState = uiState,
@@ -49,6 +73,10 @@ fun AmbiencesRoute(
         onToggle = viewModel::toggle,
         onCreateAutomation = onCreateAutomation,
         onOpenAutomationDetail = onOpenAutomationDetail,
+        appAutomations = appAutomations,
+        onCreateAppAutomation = onCreateAppAutomation,
+        onOpenAppAutomation = onOpenAppAutomation,
+        onAppAutomationEnabledChange = appAutomationsViewModel::setEnabled,
     )
 }
 
@@ -60,7 +88,26 @@ fun AmbiencesScreen(
     onToggle: (Ambience) -> Unit,
     onCreateAutomation: () -> Unit,
     onOpenAutomationDetail: (Int) -> Unit,
+    appAutomations: List<AppAutomation> = emptyList(),
+    onCreateAppAutomation: () -> Unit = {},
+    onOpenAppAutomation: (Long) -> Unit = {},
+    onAppAutomationEnabledChange: (AppAutomation, Boolean) -> Unit = { _, _ -> },
 ) {
+    var choosingKind by remember { mutableStateOf(false) }
+    if (choosingKind) {
+        NewAutomationChooser(
+            onHubAutomation = {
+                choosingKind = false
+                onCreateAutomation()
+            },
+            onAppAutomation = {
+                choosingKind = false
+                onCreateAppAutomation()
+            },
+            onDismiss = { choosingKind = false },
+        )
+    }
+
     var pendingToggle by remember { mutableStateOf<Ambience?>(null) }
     pendingToggle?.let { ambience ->
         val stopping = uiState.isRunning(ambience)
@@ -90,18 +137,20 @@ fun AmbiencesScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = onCreateAutomation) {
+            FloatingActionButton(onClick = { choosingKind = true }) {
                 Icon(Icons.Filled.Add, contentDescription = "Create automation")
             }
         },
     ) { padding ->
+        val hasAppAutomations = appAutomations.isNotEmpty()
         when {
-            uiState.isLoading && uiState.ambiences.isEmpty() -> LoadingState(modifier = Modifier.padding(padding))
-            uiState.errorMessage != null && uiState.ambiences.isEmpty() ->
+            uiState.isLoading && uiState.ambiences.isEmpty() && !hasAppAutomations ->
+                LoadingState(modifier = Modifier.padding(padding))
+            uiState.errorMessage != null && uiState.ambiences.isEmpty() && !hasAppAutomations ->
                 ErrorState(message = uiState.errorMessage, onRetry = onRefresh, modifier = Modifier.padding(padding))
-            uiState.ambiences.isEmpty() ->
+            uiState.ambiences.isEmpty() && !hasAppAutomations ->
                 EmptyState(
-                    message = "No scenarios configured on this hub yet.",
+                    message = "No automations yet. Tap + to add one.",
                     icon = Icons.Filled.PlayCircle,
                     modifier = Modifier.padding(padding),
                 )
@@ -116,6 +165,27 @@ fun AmbiencesScreen(
                             .padding(padding)
                             .fillMaxSize(),
                 ) {
+                    // App automations first, in their own colour (see AppAutomationCard).
+                    if (hasAppAutomations) {
+                        item(key = "header-phone") { SectionHeader("On this phone") }
+                        items(appAutomations, key = { "app-${it.id}" }) { automation ->
+                            AppAutomationCard(
+                                automation = automation,
+                                onClick = { onOpenAppAutomation(automation.id) },
+                                onEnabledChange = { enabled -> onAppAutomationEnabledChange(automation, enabled) },
+                            )
+                        }
+                        item(key = "header-hub") { SectionHeader("On the hub") }
+                        if (uiState.ambiences.isEmpty()) {
+                            item(key = "hub-status") {
+                                HubStatus(
+                                    isLoading = uiState.isLoading,
+                                    errorMessage = uiState.errorMessage,
+                                    onRetry = onRefresh,
+                                )
+                            }
+                        }
+                    }
                     items(uiState.ambiences, key = { it.id }) { ambience ->
                         val run = uiState.runs[ambience.id]
                         SceneCard(
@@ -132,6 +202,102 @@ fun AmbiencesScreen(
                         )
                     }
                 }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 8.dp, top = 4.dp),
+    )
+}
+
+/** The hub's part of the list while it's empty because it's loading or failed, with app
+ * automations still shown above it. */
+@Composable
+private fun HubStatus(
+    isLoading: Boolean,
+    errorMessage: String?,
+    onRetry: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp)) {
+        Text(
+            text =
+                when {
+                    isLoading -> "Loading the hub's scenarios\u2026"
+                    errorMessage != null -> errorMessage
+                    else -> "No scenarios on this hub yet."
+                },
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        if (!isLoading && errorMessage != null) TextButton(onClick = onRetry) { Text("Retry") }
+    }
+}
+
+/** What the + button offers: an automation stored and run by the hub, or one run by this phone. */
+@Composable
+private fun NewAutomationChooser(
+    onHubAutomation: () -> Unit,
+    onAppAutomation: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("New automation") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                ChooserOption(
+                    title = "Automation",
+                    description = "Runs on your DONA hub: schedules, sensors and scenes.",
+                    icon = Icons.Filled.Hub,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    onClick = onHubAutomation,
+                )
+                ChooserOption(
+                    title = "App based automation",
+                    description = "Runs from this phone: arriving or leaving home, sunrise and sunset, your Wi-Fi.",
+                    icon = Icons.Filled.PhoneAndroid,
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    onClick = onAppAutomation,
+                )
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun ChooserOption(
+    title: String,
+    description: String,
+    icon: ImageVector,
+    containerColor: Color,
+    contentColor: Color,
+    onClick: () -> Unit,
+) {
+    Card(
+        onClick = onClick,
+        colors = CardDefaults.cardColors(containerColor = containerColor, contentColor = contentColor),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null)
+            Column {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(description, style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- App-based automations: where the phone is (geofences, and "use my current location" in
+         the editor). Background location is what lets a geofence fire while the app is closed;
+         it's requested separately, only once the user adds a location or Wi-Fi trigger. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- Reading the current Wi-Fi network's name, for Wi-Fi triggers. Android only reveals it to
+         apps holding location access (above). -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Geofences and alarms are wiped by a reboot; AppAutomationRescheduleReceiver puts them back. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Sunrise/sunset on the minute. Without it (the user can turn it off), sun triggers still
+         fire, just a little less punctually - see SunAlarmScheduler. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application>
+        <receiver
+            android:name=".geofence.GeofenceTransitionReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".sun.SunAlarmReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".wifi.WifiChangeReceiver"
+            android:exported="false" />
+        <!-- All of these are exempt from Android 8+'s implicit-broadcast limits, and the system
+             delivers them to non-exported receivers. -->
+        <receiver
+            android:name=".AppAutomationRescheduleReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>

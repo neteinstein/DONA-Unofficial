@@ -1,6 +1,8 @@
 package com.neteinstein.donaclone
 
 import android.app.Application
+import com.neteinstein.donaclone.core.automation.AppAutomationsStarter
+import com.neteinstein.donaclone.core.automation.di.automationModule
 import com.neteinstein.donaclone.core.data.di.dataModule
 import com.neteinstein.donaclone.core.database.di.databaseModule
 import com.neteinstein.donaclone.core.domain.di.useCaseModule
@@ -36,6 +38,7 @@ class DonaCloneApplication :
                 networkModule,
                 databaseModule,
                 dataModule,
+                automationModule,
                 useCaseModule,
                 appModule,
                 loginModule,
@@ -47,6 +50,10 @@ class DonaCloneApplication :
         }
 
         plantLoggingTree()
+
+        // Puts back app automations' geofences/alarms if anything wiped them, and starts listening
+        // for Wi-Fi changes. Runs in every process start, including ones a trigger caused.
+        get<AppAutomationsStarter>().start()
     }
 
     /**

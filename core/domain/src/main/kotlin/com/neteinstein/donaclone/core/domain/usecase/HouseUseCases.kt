@@ -1,5 +1,7 @@
 package com.neteinstein.donaclone.core.domain.usecase
 
+import com.neteinstein.donaclone.core.domain.repository.AppAutomationRepository
+import com.neteinstein.donaclone.core.domain.repository.AppAutomationScheduler
 import com.neteinstein.donaclone.core.domain.repository.DiscoveryRepository
 import com.neteinstein.donaclone.core.domain.repository.HouseRepository
 import com.neteinstein.donaclone.core.model.DiscoveredHouse
@@ -19,10 +21,17 @@ class SaveHouseUseCase(
     suspend operator fun invoke(house: House) = repository.saveHouse(house)
 }
 
+/** Forgets a saved house, along with the app automations that would have signed in to it. */
 class DeleteHouseUseCase(
     private val repository: HouseRepository,
+    private val appAutomationRepository: AppAutomationRepository,
+    private val appAutomationScheduler: AppAutomationScheduler,
 ) {
-    suspend operator fun invoke(name: String) = repository.deleteHouse(name)
+    suspend operator fun invoke(name: String) {
+        repository.deleteHouse(name)
+        appAutomationRepository.deleteAutomationsForHouse(name)
+        appAutomationScheduler.sync(appAutomationRepository.getAllAutomations())
+    }
 }
 
 class GetActiveHouseUseCase(

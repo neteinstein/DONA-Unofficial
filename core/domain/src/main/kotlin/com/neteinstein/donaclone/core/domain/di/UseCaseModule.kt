@@ -5,6 +5,7 @@ import com.neteinstein.donaclone.core.domain.usecase.CanInstallUpdatesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.CheckForUpdateUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ClearDownloadedUpdateUseCase
 import com.neteinstein.donaclone.core.domain.usecase.CreateUserUseCase
+import com.neteinstein.donaclone.core.domain.usecase.DeleteAppAutomationUseCase
 import com.neteinstein.donaclone.core.domain.usecase.DeleteAutomationUseCase
 import com.neteinstein.donaclone.core.domain.usecase.DeleteHouseUseCase
 import com.neteinstein.donaclone.core.domain.usecase.DeleteUserUseCase
@@ -13,18 +14,24 @@ import com.neteinstein.donaclone.core.domain.usecase.DownloadUpdateUseCase
 import com.neteinstein.donaclone.core.domain.usecase.EstimateAmbienceRunTimeUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetActiveHouseUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetAmbiencesUseCase
+import com.neteinstein.donaclone.core.domain.usecase.GetAppAutomationUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetAuditLogUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetAutomationDetailUseCase
+import com.neteinstein.donaclone.core.domain.usecase.GetCurrentLocationUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetCurrentSessionUseCase
+import com.neteinstein.donaclone.core.domain.usecase.GetCurrentWifiSsidUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetDevicesUseCase
+import com.neteinstein.donaclone.core.domain.usecase.GetNextSunEventUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetRolesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetRoomsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetUsersUseCase
+import com.neteinstein.donaclone.core.domain.usecase.GetWifiTriggeredAutomationsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.InstallUpdateUseCase
 import com.neteinstein.donaclone.core.domain.usecase.LoginUseCase
 import com.neteinstein.donaclone.core.domain.usecase.LogoutUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveActionConfirmationEnabledUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveAmbienceUpdatesUseCase
+import com.neteinstein.donaclone.core.domain.usecase.ObserveAppAutomationsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveBiometricEnabledUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveConnectivityUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveDebugModeUseCase
@@ -38,11 +45,14 @@ import com.neteinstein.donaclone.core.domain.usecase.ObserveSessionStateUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveThemeModeUseCase
 import com.neteinstein.donaclone.core.domain.usecase.OpenInstallPermissionSettingsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.RetryConnectionUseCase
+import com.neteinstein.donaclone.core.domain.usecase.RunAppAutomationUseCase
+import com.neteinstein.donaclone.core.domain.usecase.SaveAppAutomationUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SaveAutomationUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SaveHouseUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SendDeviceCommandUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetActionConfirmationEnabledUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetActiveHouseUseCase
+import com.neteinstein.donaclone.core.domain.usecase.SetAppAutomationEnabledUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetAppForegroundUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetBiometricEnabledUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetDebugModeUseCase
@@ -50,9 +60,11 @@ import com.neteinstein.donaclone.core.domain.usecase.SetRoomOrderUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetRoomsExpandedByDefaultUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetShutterInvertedUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetThemeModeUseCase
+import com.neteinstein.donaclone.core.domain.usecase.SyncAppAutomationsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.TriggerAmbienceUseCase
 import com.neteinstein.donaclone.core.domain.usecase.UpdateUserUseCase
 import org.koin.core.module.dsl.factoryOf
+import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.module
 
 val useCaseModule =
@@ -85,6 +97,19 @@ val useCaseModule =
         factoryOf(::EstimateAmbienceRunTimeUseCase)
         factoryOf(::SaveAutomationUseCase)
         factoryOf(::DeleteAutomationUseCase)
+
+        factoryOf(::ObserveAppAutomationsUseCase)
+        factoryOf(::GetAppAutomationUseCase)
+        factoryOf(::SaveAppAutomationUseCase)
+        factoryOf(::DeleteAppAutomationUseCase)
+        factoryOf(::SetAppAutomationEnabledUseCase)
+        factoryOf(::SyncAppAutomationsUseCase)
+        factoryOf(::GetWifiTriggeredAutomationsUseCase)
+        factoryOf(::GetCurrentLocationUseCase)
+        factoryOf(::GetCurrentWifiSsidUseCase)
+        factoryOf(::GetNextSunEventUseCase)
+        // One instance, so its lock really does make overlapping background runs take turns.
+        singleOf(::RunAppAutomationUseCase)
 
         factoryOf(::GetAuditLogUseCase)
         factoryOf(::GetUsersUseCase)

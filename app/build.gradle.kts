@@ -89,6 +89,7 @@ dependencies {
     implementation(project(":core:network"))
     implementation(project(":core:database"))
     implementation(project(":core:designsystem"))
+    implementation(project(":core:automation"))
 
     implementation(project(":feature:login"))
     implementation(project(":feature:houses"))

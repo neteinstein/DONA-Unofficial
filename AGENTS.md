@@ -67,19 +67,27 @@ core/
                          Compose components (DeviceGridTile, SceneCard, PercentageSlider, ...).
   testing/               Shared test fixtures (currently just re-exports the test
                          libraries as `api` so feature/core modules get them for free).
+  automation/            Background side of app-based automations (ones the phone runs,
+                         not the hub): Play services geofences, sunrise/sunset alarms,
+                         Wi-Fi watching, boot/update re-registration, and the WorkManager
+                         worker that signs in and sends the actions. Implements
+                         `AppAutomationScheduler` and `PhoneContextRepository`.
 
 feature/
   login/                 Username/password + house picker; the app-level biometric lock.
   houses/                Add/edit/delete connection profiles; LAN discovery UI.
   devices/               Post-login landing screen (Home tab): per-room device grid +
                          control (switches, sliders, pulses), plus the device detail screen.
-  ambiences/             Automations (scenes): list + trigger.
+  ambiences/             Automations: the hub's scenes (list, trigger, editor) and the
+                         phone's app-based automations (coloured cards at the top, their
+                         own editor, permission prompts).
   settings/              Session info, "manage houses" entry point, appearance/biometric
                          settings, logout.
 ```
 
-Dependency direction is strictly `feature -> core:domain, core:designsystem` and
-`core:data -> core:domain, core:network, core:database`. A feature module must never
+Dependency direction is strictly `feature -> core:domain, core:designsystem`,
+`core:data -> core:domain, core:network, core:database` and
+`core:automation -> core:domain` (only `app` depends on `core:automation`, to register it). A feature module must never
 depend on `core:network`, `core:database`, or another `feature:*` module directly —
 if two features need to talk to each other, that's what the `app` module's NavHost
 callbacks are for.

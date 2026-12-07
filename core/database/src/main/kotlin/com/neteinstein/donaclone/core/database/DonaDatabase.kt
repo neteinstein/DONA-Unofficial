@@ -1,16 +1,28 @@
 package com.neteinstein.donaclone.core.database
 
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.neteinstein.donaclone.core.database.appautomation.AppAutomationDao
+import com.neteinstein.donaclone.core.database.appautomation.AppAutomationEntity
 import com.neteinstein.donaclone.core.database.house.HouseDao
 import com.neteinstein.donaclone.core.database.house.HouseEntity
 import com.neteinstein.donaclone.core.database.security.CredentialCipher
 
-@Database(entities = [HouseEntity::class], version = 2, exportSchema = true)
+@Database(
+    entities = [HouseEntity::class, AppAutomationEntity::class],
+    version = 3,
+    exportSchema = true,
+    // 2 -> 3 only adds the app_automations table, which Room can work out on its own from the
+    // exported schemas.
+    autoMigrations = [AutoMigration(from = 2, to = 3)],
+)
 abstract class DonaDatabase : RoomDatabase() {
     abstract fun houseDao(): HouseDao
+
+    abstract fun appAutomationDao(): AppAutomationDao
 
     companion object {
         const val DATABASE_NAME = "dona_clone.db"
