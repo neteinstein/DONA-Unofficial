@@ -28,10 +28,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -81,6 +88,10 @@ sealed interface DeviceTileVisualState {
  * fill sweeps toward where it's headed, and a trailing [InterruptibleProgress] ring shows what the
  * next tap does. The tile stays tappable throughout, since that next tap is how the user stops or
  * reverses it.
+ *
+ * Content colors always come from the "on" role of the surface right beneath them. Wallpaper-derived
+ * palettes vary (a monochrome one makes `primaryContainer` light gray in dark theme), so a fill
+ * tile's content changes color where the fill passes under it; see [clipToFill].
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -130,6 +141,50 @@ fun DeviceGridTile(
         colors = CardDefaults.cardColors(containerColor = containerColor),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
+            // Hoisted out of TileContent so both copies of a fill tile's content pulse in step.
+            val iconPulse =
+                if (activeMotion != null) {
+                    rememberInfiniteTransition(label = "device-tile-motion").animateFloat(
+                        initialValue = 1f,
+                        targetValue = MOTION_ICON_SCALE,
+                        animationSpec = infiniteRepeatable(animation = tween(MOTION_PULSE_MILLIS), repeatMode = RepeatMode.Reverse),
+                        label = "device-tile-motion-scale",
+                    )
+                } else {
+                    null
+                }
+            val subtitle =
+                when {
+                    !online -> "Offline"
+                    activeMotion != null -> motionLabel(activeMotion.direction)
+                    visualState is DeviceTileVisualState.Toggle -> if (visualState.isOn) "On" else "Off"
+                    visualState is DeviceTileVisualState.FillLevel ->
+                        if (visualState.showPercentageLabel) {
+                            shutterStateLabel(visualState.percentage)
+                        } else if (visualState.percentage > 0) {
+                            "On"
+                        } else {
+                            "Off"
+                        }
+                    visualState is DeviceTileVisualState.ReadOnly -> visualState.subtitle
+                    else -> null
+                }
+
+            @Composable
+            fun content(
+                color: Color,
+                modifier: Modifier,
+            ) = TileContent(
+                name = name,
+                subtitle = subtitle,
+                icon = icon,
+                iconScale = { iconPulse?.value ?: 1f },
+                color = color,
+                motion = activeMotion,
+                interrupt = interrupt,
+                modifier = modifier.fillMaxSize(),
+            )
+
             if (visualState is DeviceTileVisualState.FillLevel && online) {
                 val fillColor = MaterialTheme.colorScheme.primaryContainer
                 val fillFraction = fillFractionOf(visualState, activeMotion)
@@ -140,88 +195,80 @@ fun DeviceGridTile(
                             // Read in the draw phase, so a sweeping fill redraws each frame
                             // without recomposing the tile.
                             .drawBehind {
-                                val width = size.width * fillFraction()
-                                // Grow from the start edge, which is the right in an RTL layout.
-                                val left = if (layoutDirection == LayoutDirection.Rtl) size.width - width else 0f
-                                drawRect(color = fillColor, topLeft = Offset(left, 0f), size = Size(width, size.height))
+                                val fill = fillRect(fillFraction())
+                                drawRect(color = fillColor, topLeft = fill.topLeft, size = fill.size)
                             },
                 )
+                // The fill and the track beside it are different color roles, so no one content
+                // color reads on both in every palette. The content is drawn twice instead, each
+                // copy colored for and clipped to its own side of the fill's edge. Only the first
+                // copy is exposed to accessibility services.
+                content(contentColor, Modifier.clipToFill(fillFraction, insideFill = false))
+                content(
+                    MaterialTheme.colorScheme.onPrimaryContainer,
+                    Modifier.clearAndSetSemantics {}.clipToFill(fillFraction, insideFill = true),
+                )
+            } else {
+                content(contentColor, Modifier)
             }
+        }
+    }
+}
 
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val iconPulse =
-                    if (activeMotion != null) {
-                        rememberInfiniteTransition(label = "device-tile-motion").animateFloat(
-                            initialValue = 1f,
-                            targetValue = MOTION_ICON_SCALE,
-                            animationSpec = infiniteRepeatable(animation = tween(MOTION_PULSE_MILLIS), repeatMode = RepeatMode.Reverse),
-                            label = "device-tile-motion-scale",
-                        )
-                    } else {
-                        null
-                    }
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = contentColor,
-                    modifier =
-                        Modifier
-                            .size(28.dp)
-                            .graphicsLayer {
-                                val scale = iconPulse?.value ?: 1f
-                                scaleX = scale
-                                scaleY = scale
-                            },
-                )
-                val subtitle =
-                    when {
-                        !online -> "Offline"
-                        activeMotion != null -> motionLabel(activeMotion.direction)
-                        visualState is DeviceTileVisualState.Toggle -> if (visualState.isOn) "On" else "Off"
-                        visualState is DeviceTileVisualState.FillLevel ->
-                            if (visualState.showPercentageLabel) {
-                                shutterStateLabel(visualState.percentage)
-                            } else if (visualState.percentage > 0) {
-                                "On"
-                            } else {
-                                "Off"
-                            }
-                        visualState is DeviceTileVisualState.ReadOnly -> visualState.subtitle
-                        else -> null
-                    }
-                Column(
-                    modifier =
-                        Modifier
-                            .padding(start = 12.dp)
-                            .weight(1f),
-                ) {
-                    Text(
-                        text = name,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = contentColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (subtitle != null) {
-                        Text(text = subtitle, style = MaterialTheme.typography.bodySmall, color = contentColor)
-                    }
-                }
-                if (activeMotion != null && interrupt != null) {
-                    InterruptibleProgress(
-                        startedAtMillis = activeMotion.startedAtMillis,
-                        durationMillis = activeMotion.durationMillis.takeIf { activeMotion.durationKnown },
-                        action = interrupt,
-                        color = contentColor,
-                        modifier = Modifier.padding(start = 8.dp),
-                    )
-                }
+/** A tile's icon, name, subtitle and (while [motion] is set) trailing progress ring, all in [color]. */
+@Composable
+private fun TileContent(
+    name: String,
+    subtitle: String?,
+    icon: ImageVector,
+    iconScale: () -> Float,
+    color: Color,
+    motion: DeviceMotion?,
+    interrupt: InterruptAction?,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = color,
+            modifier =
+                Modifier
+                    .size(28.dp)
+                    .graphicsLayer {
+                        val scale = iconScale()
+                        scaleX = scale
+                        scaleY = scale
+                    },
+        )
+        Column(
+            modifier =
+                Modifier
+                    .padding(start = 12.dp)
+                    .weight(1f),
+        ) {
+            Text(
+                text = name,
+                style = MaterialTheme.typography.titleSmall,
+                color = color,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle != null) {
+                Text(text = subtitle, style = MaterialTheme.typography.bodySmall, color = color)
             }
+        }
+        if (motion != null && interrupt != null) {
+            InterruptibleProgress(
+                startedAtMillis = motion.startedAtMillis,
+                durationMillis = motion.durationMillis.takeIf { motion.durationKnown },
+                action = interrupt,
+                color = color,
+                modifier = Modifier.padding(start = 8.dp),
+            )
         }
     }
 }
@@ -251,6 +298,32 @@ private fun fillFractionOf(
         )
     return { animated.value }
 }
+
+/** The part of the tile a [fraction] fill covers. It grows from the start edge, which is the right
+ * in an RTL layout. */
+private fun DrawScope.fillRect(fraction: Float): Rect {
+    val width = size.width * fraction
+    val left = if (layoutDirection == LayoutDirection.Rtl) size.width - width else 0f
+    return Rect(Offset(left, 0f), Size(width, size.height))
+}
+
+/** Draws only the part of this content inside the fill ([insideFill]) or only the part outside it. */
+private fun Modifier.clipToFill(
+    fillFraction: () -> Float,
+    insideFill: Boolean,
+): Modifier =
+    drawWithContent {
+        val fill = fillRect(fillFraction())
+        clipRect(
+            left = fill.left,
+            top = fill.top,
+            right = fill.right,
+            bottom = fill.bottom,
+            clipOp = if (insideFill) ClipOp.Intersect else ClipOp.Difference,
+        ) {
+            this@drawWithContent.drawContent()
+        }
+    }
 
 private fun motionLabel(direction: MotionDirection): String =
     when (direction) {
