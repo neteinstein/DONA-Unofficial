@@ -1,5 +1,8 @@
 # DONA Clone
 
+> The unofficial app for [DONA](https://dona.life) home systems. Made independently,
+> not affiliated with WinWel.
+
 A native Android app that replaces the **WinWel DONA** home-automation app for the
 existing physical hub ("DPU") already installed in the house it was built for. The
 vendor is discontinuing the original app; this project exists so the owner doesn't

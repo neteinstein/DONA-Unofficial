@@ -1,6 +1,7 @@
 # dona.pedrovicente.pt
 
-The DONA Unofficial App's public showcase page, plus the place people download it and its updates from.
+The DONA Unofficial App's public showcase page (the unofficial app for [dona.life](https://dona.life)
+home systems), plus the place people download it and its updates from.
 Because the GitHub repository is private, its release files can't be linked to directly,
 so a Cloudflare Worker serves both the page and the downloads:
 

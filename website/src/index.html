@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>DONA Unofficial App — your home, back in your hands</title>
-<meta name="description" content="A fresh, fast Android app for your DONA smart home. Lights, blinds, gates, scenes and sensors — every room on one calm screen.">
+<meta name="description" content="The unofficial Android app for DONA smart homes (dona.life). Lights, blinds, gates, scenes and sensors — every room on one calm screen.">
 <meta name="theme-color" content="#050d0b">
 <meta name="color-scheme" content="dark">
 <meta property="og:type" content="website">
 <meta property="og:title" content="DONA Unofficial App — your home, back in your hands">
-<meta property="og:description" content="A fresh, fast Android app for your DONA smart home. Every room on one calm screen.">
+<meta property="og:description" content="The unofficial Android app for DONA smart homes (dona.life). Every room on one calm screen.">
 <meta property="og:url" content="https://dona.pedrovicente.pt/">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
@@ -151,6 +151,8 @@ h1 {
 .trust .i { color: var(--mint); font-size: 1.1rem; }
 .desk-hint { margin: 14px 0 0; font-size: .88rem; color: var(--dim); }
 .desk-hint a { color: var(--muted); }
+a.ext { color: var(--ink); text-decoration-color: rgba(61, 220, 151, .55); text-underline-offset: 3px; }
+a.ext:hover { color: var(--mint); }
 
 /* ---------------------------------------------------------------- phone stage */
 .stage { position: relative; display: grid; place-items: center; perspective: 1600px; padding: 20px 0 46px; --mx: 0; --my: 0; }
@@ -708,7 +710,7 @@ footer { border-top: 1px solid var(--line); }
     <div class="copy">
       <a class="pill rv" href="#get" data-hero-pill><span class="dot"></span><span data-pill-text>Now available for Android</span></a>
       <h1 class="rv" style="--delay:.08s">Your home,<br><span class="grad-text">back in your hands.</span></h1>
-      <p class="lead rv" style="--delay:.16s">DONA Unofficial App is a fresh, fast way to control your DONA smart home. Lights, blinds, gates, scenes and sensors — every room on one calm, beautiful screen.</p>
+      <p class="lead rv" style="--delay:.16s">The unofficial app for <a class="ext" href="https://dona.life" target="_blank" rel="noopener">dona.life</a> smart homes. A fresh, fast way to control your lights, blinds, gates, scenes and sensors — every room on one calm, beautiful screen.</p>
       <div class="cta rv" style="--delay:.24s">
         <a class="btn btn-primary btn-xl" href="#get" data-dl>
           <svg class="i"><use href="#i-download"/></svg>
@@ -1030,6 +1032,7 @@ footer { border-top: 1px solid var(--line); }
       <h2>Good to know</h2>
     </div>
     <div class="faq">
+      <details class="rv"><summary>Is this the official DONA app?</summary><p>No. It's an unofficial app for DONA smart homes (<a class="ext" href="https://dona.life" target="_blank" rel="noopener">dona.life</a>), made independently and not affiliated with WinWel. It works with the DONA system you already have at home.</p></details>
       <details class="rv"><summary>Does it cost anything?</summary><p>No. The DONA Unofficial App is free, with no ads and nothing to subscribe to.</p></details>
       <details class="rv"><summary>Do I need a new account?</summary><p>No. Sign in with the same username and password you already use for your DONA home. Nothing new to sign up for.</p></details>
       <details class="rv"><summary>Which phones does it work on?</summary><p>Any Android phone running Android 11 or newer.</p></details>
@@ -1050,7 +1053,7 @@ footer { border-top: 1px solid var(--line); }
 <footer>
   <div class="foot">
     <a class="brand" href="#top"><svg><use href="#logo"/></svg>DONA Unofficial App</a>
-    <span>An independent app for DONA home systems. Not affiliated with WinWel.</span>
+    <span>The unofficial app for <a class="ext" href="https://dona.life" target="_blank" rel="noopener">dona.life</a> home systems. Made independently, not affiliated with WinWel.</span>
     <nav aria-label="Footer"><a href="#features">Features</a><a href="#get">Download</a><a href="#faq">Questions</a></nav>
   </div>
 </footer>

@@ -44,6 +44,7 @@ import com.neteinstein.donaclone.core.model.ThemeMode
 import org.koin.androidx.compose.koinViewModel
 
 private const val AUTHOR_URL = "https://pedrovicente.pt"
+private const val DONA_URL = "https://dona.life"
 
 @Composable
 fun SettingsRoute(
@@ -215,21 +216,31 @@ fun SettingsScreen(
     }
 }
 
-/** Credits at the very end of Settings. The site link opens in the browser. */
+/** Credits at the very end of Settings. The links open in the browser. */
 @Composable
 private fun MadeByFooter() {
     val uriHandler = LocalUriHandler.current
+    // runCatching: openUri throws when no app on the phone can open a web link.
+    val open = { url: String -> runCatching { uriHandler.openUri(url) } }
     Column(
         modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            "Made by Pedro Vicente",
+            "The unofficial app for",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        // runCatching: openUri throws when no app on the phone can open a web link.
-        TextButton(onClick = { runCatching { uriHandler.openUri(AUTHOR_URL) } }) {
+        TextButton(onClick = { open(DONA_URL) }) {
+            Text("dona.life")
+        }
+        Text(
+            "Made by Pedro Vicente",
+            modifier = Modifier.padding(top = 8.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = { open(AUTHOR_URL) }) {
             Text("pedrovicente.pt")
         }
     }
