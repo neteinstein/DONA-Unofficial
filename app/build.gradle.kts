@@ -19,7 +19,7 @@ android {
         // increases build over build - the in-app update check compares against this, not
         // versionName, which stays static between releases. Defaults to 1 for local builds.
         versionCode = System.getenv("BUILD_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
