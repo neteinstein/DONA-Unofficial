@@ -23,7 +23,7 @@ Each APK is cached for good after its first download.
 The Worker reads the private releases with a fine-grained personal access token:
 
 1. GitHub → Settings → Developer settings → Fine-grained tokens → **Generate new token**.
-   - Repository access: **Only select repositories** → `neteinstein/DONA-Clone`.
+   - Repository access: **Only select repositories** → `neteinstein/DONA-Unofficial`.
    - Permissions: **Contents: Read-only** (Metadata: Read-only is added automatically).
 2. Store it as the Worker secret `GITHUB_TOKEN`, using either:
    - Cloudflare dashboard → Workers & Pages → `dona` → Settings → Variables and Secrets →

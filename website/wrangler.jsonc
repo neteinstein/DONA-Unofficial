@@ -15,7 +15,7 @@
 
   "vars": {
     // The private repository whose GitHub releases are offered for download.
-    "GITHUB_REPO": "neteinstein/DONA-Clone"
+    "GITHUB_REPO": "neteinstein/DONA-Unofficial"
   },
   // Secret, set with `npx wrangler secret put GITHUB_TOKEN` (never committed):
   //   GITHUB_TOKEN  a fine-grained token with read-only "Contents" access to GITHUB_REPO only.
