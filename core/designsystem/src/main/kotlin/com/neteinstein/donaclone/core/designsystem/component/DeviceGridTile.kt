@@ -8,6 +8,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,18 +26,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.neteinstein.donaclone.core.model.DeviceMotion
 import com.neteinstein.donaclone.core.model.shutterStateLabel
 
@@ -108,9 +114,9 @@ fun DeviceGridTile(
     val containerColor by animateColorAsState(
         targetValue =
             when {
-                !online -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                !online -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f)
                 isOn -> MaterialTheme.colorScheme.primaryContainer
-                else -> MaterialTheme.colorScheme.surfaceVariant
+                else -> MaterialTheme.colorScheme.surfaceContainerHigh
             },
         label = "device-tile-color",
     )
@@ -125,7 +131,7 @@ fun DeviceGridTile(
         modifier =
             modifier
                 .fillMaxWidth()
-                .height(72.dp)
+                .height(TILE_HEIGHT)
                 .combinedClickable(
                     enabled = online,
                     onClickLabel = interrupt?.label(),
@@ -135,7 +141,13 @@ fun DeviceGridTile(
         shape = RoundedCornerShape(percent = 50),
         colors = CardDefaults.cardColors(containerColor = containerColor),
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        val fillBrush = rememberFillBrush()
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .then(if (isOn && online) Modifier.background(fillBrush) else Modifier),
+        ) {
             // Hoisted out of TileContent so both copies of a fill tile's content pulse in step.
             val iconPulse =
                 if (activeMotion != null) {
@@ -181,7 +193,6 @@ fun DeviceGridTile(
             )
 
             if (visualState is DeviceTileVisualState.FillLevel && online) {
-                val fillColor = MaterialTheme.colorScheme.primaryContainer
                 val fillSpan = fillSpanOf(visualState, activeMotion)
                 Box(
                     modifier =
@@ -191,7 +202,7 @@ fun DeviceGridTile(
                             // without recomposing the tile.
                             .drawBehind {
                                 val fill = trackSpanRect(fillSpan())
-                                drawRect(color = fillColor, topLeft = fill.topLeft, size = fill.size)
+                                drawRect(brush = fillBrush, topLeft = fill.topLeft, size = fill.size)
                             },
                 )
                 // The fill and the track beside it are different color roles, so no one content
@@ -223,7 +234,7 @@ private fun TileContent(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier.padding(horizontal = 16.dp),
+        modifier = modifier.padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -232,7 +243,7 @@ private fun TileContent(
             tint = color,
             modifier =
                 Modifier
-                    .size(28.dp)
+                    .size(22.dp)
                     .graphicsLayer {
                         val scale = iconScale()
                         scaleX = scale
@@ -242,18 +253,24 @@ private fun TileContent(
         Column(
             modifier =
                 Modifier
-                    .padding(start = 12.dp)
+                    .padding(start = 10.dp)
                     .weight(1f),
         ) {
             Text(
                 text = name,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
                 color = color,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (subtitle != null) {
-                Text(text = subtitle, style = MaterialTheme.typography.bodySmall, color = color)
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                    color = color.copy(alpha = 0.8f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         if (motion != null && interrupt != null) {
@@ -308,5 +325,18 @@ private fun Modifier.clipToFill(
         }
     }
 
+/**
+ * The "on" fill: [primaryContainer][androidx.compose.material3.ColorScheme.primaryContainer],
+ * shaded slightly darker at the leading edge, as on the project website's mock-ups. Shared by a
+ * switched-on tile's background and a dimmer/shutter's level fill so both read as the same thing.
+ */
+@Composable
+private fun rememberFillBrush(): Brush {
+    val end = MaterialTheme.colorScheme.primaryContainer
+    return remember(end) { Brush.horizontalGradient(listOf(lerp(end, Color.Black, FILL_SHADE), end)) }
+}
+
+private val TILE_HEIGHT = 56.dp
+private const val FILL_SHADE = 0.1f
 private const val MOTION_ICON_SCALE = 1.15f
 private const val MOTION_PULSE_MILLIS = 700

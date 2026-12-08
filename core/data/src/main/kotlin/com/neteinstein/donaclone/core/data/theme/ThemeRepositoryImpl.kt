@@ -11,4 +11,8 @@ class ThemeRepositoryImpl(
     override fun observeThemeMode(): Flow<ThemeMode> = themePreferences.themeMode
 
     override suspend fun setThemeMode(mode: ThemeMode) = themePreferences.setThemeMode(mode)
+
+    override fun observeUseWallpaperColors(): Flow<Boolean> = themePreferences.useWallpaperColors
+
+    override suspend fun setUseWallpaperColors(enabled: Boolean) = themePreferences.setUseWallpaperColors(enabled)
 }

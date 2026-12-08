@@ -2,28 +2,53 @@ package com.neteinstein.donaclone.core.designsystem.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Google Home app palette: Google's own "product blue" accent, replacing the original brand
-// teal so the app reads as a Google Home client at a glance.
-val DonaTeal10 = Color(0xFF001C38)
-val DonaTeal20 = Color(0xFF00315C)
-val DonaTeal30 = Color(0xFF04477E)
-val DonaTeal40 = Color(0xFF0B57D0)
-val DonaTeal80 = Color(0xFFA8C7FA)
-val DonaTeal90 = Color(0xFFD3E3FD)
+// DONA green palette, matching the mock-ups on the project website. The dark values are the
+// site's own CSS variables; the light values are a matching tonal set for daytime use.
+val DonaGreenDarkBackground = Color(0xFF0E1511)
+val DonaGreenDarkSurfaceContainerLowest = Color(0xFF09100C)
+val DonaGreenDarkSurfaceContainerLow = Color(0xFF131A16)
+val DonaGreenDarkSurfaceContainer = Color(0xFF171E1A)
+val DonaGreenDarkSurfaceContainerHigh = Color(0xFF222A25)
+val DonaGreenDarkSurfaceContainerHighest = Color(0xFF2B342E)
+val DonaGreenDarkOnSurface = Color(0xFFDFE7E0)
+val DonaGreenDarkOnSurfaceVariant = Color(0xFFB5C2B9)
+val DonaGreenDarkOutline = Color(0xFF8A958E)
+val DonaGreenDarkOutlineVariant = Color(0xFF404943)
+val DonaGreenDarkPrimary = Color(0xFF74E0A2)
+val DonaGreenDarkOnPrimary = Color(0xFF00391D)
+val DonaGreenDarkPrimaryContainer = Color(0xFF1F7A4D)
+val DonaGreenDarkOnPrimaryContainer = Color(0xFFC9FBDC)
+val DonaGreenDarkSecondary = Color(0xFFB4CCBC)
+val DonaGreenDarkOnSecondary = Color(0xFF1F352A)
+val DonaGreenDarkSecondaryContainer = Color(0xFF364B3F)
+val DonaGreenDarkOnSecondaryContainer = Color(0xFFD0E8D8)
 
-val DonaAmber40 = Color(0xFFB4700A)
-val DonaAmber80 = Color(0xFFFFB871)
-val DonaAmber90 = Color(0xFFFFDDBB)
+val DonaGreenLightBackground = Color(0xFFF5FBF5)
+val DonaGreenLightSurfaceContainerLowest = Color(0xFFFFFFFF)
+val DonaGreenLightSurfaceContainerLow = Color(0xFFEFF5EF)
+val DonaGreenLightSurfaceContainer = Color(0xFFEAF0EA)
+val DonaGreenLightSurfaceContainerHigh = Color(0xFFE4EAE4)
+val DonaGreenLightSurfaceContainerHighest = Color(0xFFDEE4DE)
+val DonaGreenLightSurfaceVariant = Color(0xFFDCE5DC)
+val DonaGreenLightOnSurface = Color(0xFF171D19)
+val DonaGreenLightOnSurfaceVariant = Color(0xFF404943)
+val DonaGreenLightOutline = Color(0xFF707971)
+val DonaGreenLightOutlineVariant = Color(0xFFC0C9C1)
+val DonaGreenLightPrimary = Color(0xFF006D3E)
+val DonaGreenLightOnPrimary = Color(0xFFFFFFFF)
+val DonaGreenLightPrimaryContainer = Color(0xFFB6F2CC)
+val DonaGreenLightOnPrimaryContainer = Color(0xFF00210F)
+val DonaGreenLightSecondary = Color(0xFF4E6356)
+val DonaGreenLightOnSecondary = Color(0xFFFFFFFF)
+val DonaGreenLightSecondaryContainer = Color(0xFFD0E8D8)
+val DonaGreenLightOnSecondaryContainer = Color(0xFF0B1F15)
 
 val DonaRed40 = Color(0xFFBA1A1A)
 val DonaRed80 = Color(0xFFFFB4AB)
 val DonaRed90 = Color(0xFFFFDAD6)
-
-val DonaNeutral10 = Color(0xFF1B1C1E)
-val DonaNeutral20 = Color(0xFF2F3033)
-val DonaNeutral90 = Color(0xFFE2E2E6)
-val DonaNeutral95 = Color(0xFFF0F0F4)
-val DonaNeutral99 = Color(0xFFFAFAFD)
+val DonaRed10 = Color(0xFF410002)
+val DonaRed20 = Color(0xFF690005)
+val DonaRed30 = Color(0xFF93000A)
 
 // Device-category accent pairs for the detail screen's hero header, light/dark variants.
 // Warm amber for lights/dimmers.

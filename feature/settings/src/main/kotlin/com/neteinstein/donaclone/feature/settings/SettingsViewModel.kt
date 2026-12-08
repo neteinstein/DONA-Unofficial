@@ -13,11 +13,13 @@ import com.neteinstein.donaclone.core.domain.usecase.ObserveActionConfirmationEn
 import com.neteinstein.donaclone.core.domain.usecase.ObserveBiometricEnabledUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveDebugModeUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveThemeModeUseCase
+import com.neteinstein.donaclone.core.domain.usecase.ObserveUseWallpaperColorsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.OpenInstallPermissionSettingsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetActionConfirmationEnabledUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetBiometricEnabledUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetDebugModeUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetThemeModeUseCase
+import com.neteinstein.donaclone.core.domain.usecase.SetUseWallpaperColorsUseCase
 import com.neteinstein.donaclone.core.model.AppUpdate
 import com.neteinstein.donaclone.core.model.ThemeMode
 import com.neteinstein.donaclone.core.model.UpdateAvailability
@@ -34,6 +36,7 @@ data class SettingsUiState(
     val userName: String = "",
     val loggedOut: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val useWallpaperColors: Boolean = false,
     val biometricEnabled: Boolean = false,
     val updateStatus: UpdateStatus = UpdateStatus.Idle,
     val debugModeEnabled: Boolean = false,
@@ -56,6 +59,8 @@ class SettingsViewModel(
     private val setDebugModeEnabled: SetDebugModeUseCase,
     observeActionConfirmationEnabled: ObserveActionConfirmationEnabledUseCase,
     private val setActionConfirmationEnabled: SetActionConfirmationEnabledUseCase,
+    observeUseWallpaperColors: ObserveUseWallpaperColorsUseCase,
+    private val setUseWallpaperColors: SetUseWallpaperColorsUseCase,
 ) : ViewModel() {
     private val _uiState =
         MutableStateFlow(
@@ -67,6 +72,9 @@ class SettingsViewModel(
     init {
         viewModelScope.launch {
             observeThemeMode().collect { mode -> _uiState.update { it.copy(themeMode = mode) } }
+        }
+        viewModelScope.launch {
+            observeUseWallpaperColors().collect { enabled -> _uiState.update { it.copy(useWallpaperColors = enabled) } }
         }
         viewModelScope.launch {
             observeBiometricEnabled().collect { enabled -> _uiState.update { it.copy(biometricEnabled = enabled) } }
@@ -90,6 +98,10 @@ class SettingsViewModel(
 
     fun onThemeModeSelected(mode: ThemeMode) {
         viewModelScope.launch { setThemeMode(mode) }
+    }
+
+    fun onUseWallpaperColorsChanged(enabled: Boolean) {
+        viewModelScope.launch { setUseWallpaperColors(enabled) }
     }
 
     fun onBiometricEnabledChanged(enabled: Boolean) {
