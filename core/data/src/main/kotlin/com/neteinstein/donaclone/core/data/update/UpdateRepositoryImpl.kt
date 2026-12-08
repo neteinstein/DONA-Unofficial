@@ -19,11 +19,11 @@ import java.io.IOException
  * [UpdateRepository] backed by the app's release site ([ReleasesApi]) — see
  * `.github/workflows/release.yml` for how each release and its signed APK asset are produced.
  *
- * Release tags are `"v<versionName>.<buildNumber>"` (see the release workflow's `release_tag`
- * step) — [AppUpdate.versionCode] is parsed from the tag's trailing numeric segment (the CI run
- * number baked into `versionCode` at build time, see `app/build.gradle.kts`'s `BUILD_NUMBER`),
- * not `versionName`, since this app's `versionName` is static between builds and can't be used to
- * detect whether a newer build exists.
+ * Release tags are `"v<versionName>"`, where `versionName` is `MAJOR.MINOR.<buildNumber>` (see
+ * `app/build.gradle.kts` and the release workflow's `release_tag` step). [AppUpdate.versionCode]
+ * is parsed from the tag's trailing numeric segment - the CI run number, which is also the
+ * installed build's `versionCode` - and compared against that, rather than comparing version
+ * strings.
  */
 class UpdateRepositoryImpl(
     private val api: ReleasesApi,
@@ -37,7 +37,7 @@ class UpdateRepositoryImpl(
                 if (update.versionCode > currentVersionCode()) {
                     UpdateAvailability.Available(update)
                 } else {
-                    UpdateAvailability.UpToDate(currentVersionLabel())
+                    UpdateAvailability.UpToDate(currentVersionName())
                 }
             }
         }
@@ -71,12 +71,6 @@ class UpdateRepositoryImpl(
     @Suppress("DEPRECATION")
     private fun currentVersionName(): String =
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "unknown"
-
-    // versionName alone is static across every release (see the class doc), so it can't tell two
-    // different installed builds apart - append versionCode (the part that actually changes) to
-    // match the "<versionName>.<buildNumber>" format AppUpdate.versionName already uses for an
-    // available update, instead of showing the same unchanging string for every "up to date" build.
-    private fun currentVersionLabel(): String = "${currentVersionName()}.${currentVersionCode()}"
 
     private fun downloadToFile(
         url: String,

@@ -61,6 +61,7 @@ for testing, e.g. `--var GITHUB_API:http://127.0.0.1:8788`.
 The app's updater (`ReleasesApi` in `core:network`) reads
 `https://dona.pedrovicente.pt/api/releases/latest` and downloads the APK from the
 `browser_download_url` it returns. That response keeps the shape of GitHub's "latest
-release" response (`tag_name` as `v<versionName>.<buildNumber>`, `assets[].name`,
-`assets[].browser_download_url`), which the app parses. Keep it that way when changing
+release" response (`tag_name` as `v<versionName>`, where `versionName` is
+`MAJOR.MINOR.<buildNumber>`, `assets[].name`, `assets[].browser_download_url`), which the
+app parses. Keep it that way when changing
 the Worker: an incompatible change breaks the update check in every installed copy.
