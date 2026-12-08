@@ -38,7 +38,8 @@ fun SectionHeader(
 
 /**
  * Button + live status for [UpdateStatus] - checks the release site and, if allowed, downloads and
- * installs a newer build. [KeepScreenOnWhile] keeps the screen awake while a check/download is in
+ * installs a newer build. The button reads "Check for updates" until one is found, then
+ * "Update now". [KeepScreenOnWhile] keeps the screen awake while a check/download is in
  * flight - both run on a plain coroutine, not a background job, so nothing here survives the app
  * leaving the foreground; keeping the screen on for that whole stretch is what actually prevents
  * that, right up through the moment the caller's ViewModel fires the install prompt.
@@ -57,7 +58,8 @@ fun UpdateSection(
         KeepScreenOnWhile(keepOn = isBusy)
 
         Button(onClick = onUpdateClicked, enabled = !isBusy) {
-            Text(text = "Check for updates")
+            // Once a newer build is found the same button installs it, so it says so.
+            Text(text = if (status is UpdateStatus.UpdateAvailable) "Update now" else "Check for updates")
         }
 
         when (status) {
@@ -72,7 +74,7 @@ fun UpdateSection(
                 )
             is UpdateStatus.UpdateAvailable ->
                 Text(
-                    text = "Version ${status.update.versionName} is available. Tap to update.",
+                    text = "Version ${status.update.versionName} is available.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(top = 8.dp),
