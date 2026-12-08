@@ -29,7 +29,35 @@ class DeviceMotionTest {
         val motion = shutterMotion(blind.copy(processDurationSeconds = null), toPercentage = 70, nowMillis = 0)
 
         assertFalse(motion.durationKnown)
+        assertFalse(motion.tracksPosition)
         assertEquals(FALLBACK_TRAVEL_MILLIS / 2, motion.durationMillis)
+    }
+
+    @Test
+    fun `a shutter with no processDuration keeps moving until the hub reports, within a timeout`() {
+        val motion = shutterMotion(blind.copy(processDurationSeconds = null), toPercentage = 100, nowMillis = 0)
+
+        assertTrue(motion.awaitsPositionReport)
+        assertTrue(motion.isActiveAt(FALLBACK_TRAVEL_MILLIS + 1))
+        assertFalse(motion.isActiveAt(UNREPORTED_TRAVEL_TIMEOUT_MILLIS))
+    }
+
+    @Test
+    fun `a reported position settles a motion awaiting it unless it's the starting one`() {
+        val motion = shutterMotion(blind.copy(processDurationSeconds = null), toPercentage = 100, nowMillis = 0)
+
+        assertTrue(motion.isSettledBy(100))
+        assertTrue(motion.isSettledBy(65))
+        assertFalse(motion.isSettledBy(20))
+    }
+
+    @Test
+    fun `a timed shutter tracks its position and isn't settled by reports`() {
+        val motion = shutterMotion(blind, toPercentage = 100, nowMillis = 0)
+
+        assertTrue(motion.tracksPosition)
+        assertFalse(motion.awaitsPositionReport)
+        assertFalse(motion.isSettledBy(100))
     }
 
     @Test

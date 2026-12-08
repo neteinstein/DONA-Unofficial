@@ -43,7 +43,10 @@ import androidx.compose.ui.unit.dp
 import com.neteinstein.donaclone.core.designsystem.component.ErrorState
 import com.neteinstein.donaclone.core.designsystem.component.LoadingState
 import com.neteinstein.donaclone.core.designsystem.component.PercentageSlider
+import com.neteinstein.donaclone.core.designsystem.component.ShutterTravelBar
+import com.neteinstein.donaclone.core.designsystem.component.travelLabel
 import com.neteinstein.donaclone.core.model.Device
+import com.neteinstein.donaclone.core.model.DeviceMotion
 import com.neteinstein.donaclone.core.model.shutterStateLabel
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -64,6 +67,7 @@ fun DeviceDetailRoute(
         onFirePulse = viewModel::firePulse,
         onOpenShutter = viewModel::openShutter,
         onCloseShutter = viewModel::closeShutter,
+        onStopShutter = viewModel::stopShutter,
         onShutterPercentage = viewModel::setShutterPercentage,
         onDimmerPercentage = viewModel::setDimmerPercentage,
     )
@@ -79,6 +83,7 @@ fun DeviceDetailScreen(
     onFirePulse: (Device.Pulse) -> Unit,
     onOpenShutter: (Device.Shutter) -> Unit,
     onCloseShutter: (Device.Shutter) -> Unit,
+    onStopShutter: (Device.Shutter) -> Unit,
     onShutterPercentage: (Device.Shutter, Int) -> Unit,
     onDimmerPercentage: (Device.Dimmer, Int) -> Unit,
 ) {
@@ -114,6 +119,7 @@ fun DeviceDetailScreen(
             else ->
                 DeviceDetailContent(
                     device = device,
+                    motion = uiState.motion,
                     roomName = uiState.roomName,
                     category = category ?: DeviceCategory.UNKNOWN,
                     secondaries = uiState.secondaryDevices,
@@ -126,6 +132,7 @@ fun DeviceDetailScreen(
                     onCloseShutter = { shutter ->
                         if (uiState.actionConfirmationEnabled) pendingCloseShutter = shutter else onCloseShutter(shutter)
                     },
+                    onStopShutter = onStopShutter,
                     onShutterPercentage = onShutterPercentage,
                     onDimmerPercentage = onDimmerPercentage,
                     onShowInfo = { infoDevice = it },
@@ -165,6 +172,7 @@ private fun CloseShutterConfirmationDialog(
 @Composable
 private fun DeviceDetailContent(
     device: Device,
+    motion: DeviceMotion?,
     roomName: String?,
     category: DeviceCategory,
     secondaries: List<Device>,
@@ -175,6 +183,7 @@ private fun DeviceDetailContent(
     onFirePulse: (Device.Pulse) -> Unit,
     onOpenShutter: (Device.Shutter) -> Unit,
     onCloseShutter: (Device.Shutter) -> Unit,
+    onStopShutter: (Device.Shutter) -> Unit,
     onShutterPercentage: (Device.Shutter, Int) -> Unit,
     onDimmerPercentage: (Device.Dimmer, Int) -> Unit,
     onShowInfo: (Device) -> Unit,
@@ -226,6 +235,7 @@ private fun DeviceDetailContent(
         Box(modifier = Modifier.padding(top = 32.dp).fillMaxWidth()) {
             DeviceActions(
                 device = device,
+                motion = motion,
                 secondaries = secondaries,
                 openAction = openAction,
                 closeAction = closeAction,
@@ -233,6 +243,7 @@ private fun DeviceDetailContent(
                 onFirePulse = onFirePulse,
                 onOpenShutter = onOpenShutter,
                 onCloseShutter = onCloseShutter,
+                onStopShutter = onStopShutter,
                 onShutterPercentage = onShutterPercentage,
                 onDimmerPercentage = onDimmerPercentage,
                 onShowInfo = onShowInfo,
@@ -244,6 +255,7 @@ private fun DeviceDetailContent(
 @Composable
 private fun DeviceActions(
     device: Device,
+    motion: DeviceMotion?,
     secondaries: List<Device>,
     openAction: Device.Pulse?,
     closeAction: Device.Pulse?,
@@ -251,6 +263,7 @@ private fun DeviceActions(
     onFirePulse: (Device.Pulse) -> Unit,
     onOpenShutter: (Device.Shutter) -> Unit,
     onCloseShutter: (Device.Shutter) -> Unit,
+    onStopShutter: (Device.Shutter) -> Unit,
     onShutterPercentage: (Device.Shutter, Int) -> Unit,
     onDimmerPercentage: (Device.Dimmer, Int) -> Unit,
     onShowInfo: (Device) -> Unit,
@@ -260,11 +273,13 @@ private fun DeviceActions(
     Column {
         DeviceActionsContent(
             device = device,
+            motion = motion,
             enabled = enabled,
             onToggleBinaryOutput = onToggleBinaryOutput,
             onFirePulse = onFirePulse,
             onOpenShutter = onOpenShutter,
             onCloseShutter = onCloseShutter,
+            onStopShutter = onStopShutter,
             onShutterPercentage = onShutterPercentage,
             onDimmerPercentage = onDimmerPercentage,
             onShowInfo = onShowInfo,
@@ -313,11 +328,13 @@ private fun DeviceActions(
 @Composable
 private fun DeviceActionsContent(
     device: Device,
+    motion: DeviceMotion?,
     enabled: Boolean,
     onToggleBinaryOutput: (Device.BinaryOutput) -> Unit,
     onFirePulse: (Device.Pulse) -> Unit,
     onOpenShutter: (Device.Shutter) -> Unit,
     onCloseShutter: (Device.Shutter) -> Unit,
+    onStopShutter: (Device.Shutter) -> Unit,
     onShutterPercentage: (Device.Shutter, Int) -> Unit,
     onDimmerPercentage: (Device.Dimmer, Int) -> Unit,
     onShowInfo: (Device) -> Unit,
@@ -344,33 +361,49 @@ private fun DeviceActionsContent(
 
         is Device.Shutter ->
             Column {
+                // While it travels the slider gives way to a bar showing the travel, and Open/Close
+                // to Stop: the same move -> stop cycle as tapping its Home tile.
+                val travelling = motion?.takeIf { enabled && it.fromPercentage != null }
                 Text(
-                    text = shutterStateLabel(device.percentage),
+                    text = travelling?.direction?.travelLabel() ?: shutterStateLabel(device.percentage),
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { onShowInfo(device) }),
                 )
-                PercentageSlider(
-                    percentage = device.percentage,
-                    onValueChangeFinished = { onShutterPercentage(device, it) },
-                    enabled = enabled,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
+                if (travelling != null) {
+                    ShutterTravelBar(motion = travelling, modifier = Modifier.padding(top = 12.dp))
+                } else {
+                    PercentageSlider(
+                        percentage = device.percentage,
+                        onValueChangeFinished = { onShutterPercentage(device, it) },
+                        enabled = enabled,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.padding(top = 16.dp),
                 ) {
-                    ActionButton(
-                        text = "Open",
-                        enabled = enabled && device.percentage < 100,
-                        onClick = { onOpenShutter(device) },
-                        onLongClick = { onShowInfo(device) },
-                    )
-                    ActionButton(
-                        text = "Close",
-                        enabled = enabled && device.percentage > 0,
-                        onClick = { onCloseShutter(device) },
-                        onLongClick = { onShowInfo(device) },
-                    )
+                    if (travelling != null) {
+                        ActionButton(
+                            text = "Stop",
+                            enabled = true,
+                            onClick = { onStopShutter(device) },
+                            onLongClick = { onShowInfo(device) },
+                        )
+                    } else {
+                        ActionButton(
+                            text = "Open",
+                            enabled = enabled && device.percentage < 100,
+                            onClick = { onOpenShutter(device) },
+                            onLongClick = { onShowInfo(device) },
+                        )
+                        ActionButton(
+                            text = "Close",
+                            enabled = enabled && device.percentage > 0,
+                            onClick = { onCloseShutter(device) },
+                            onLongClick = { onShowInfo(device) },
+                        )
+                    }
                 }
             }
 

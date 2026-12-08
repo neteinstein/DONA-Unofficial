@@ -4,16 +4,23 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.neteinstein.donaclone.core.common.Clock
 import com.neteinstein.donaclone.core.common.DonaResult
+import com.neteinstein.donaclone.core.domain.usecase.EndDeviceMotionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetCurrentSessionUseCase
+import com.neteinstein.donaclone.core.domain.usecase.GetDeviceMotionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetDevicesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetRoomsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.LogoutUseCase
+import com.neteinstein.donaclone.core.domain.usecase.ObserveDeviceMotionsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveDeviceUpdatesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveRoomOrderUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveRoomsExpandedByDefaultUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SendDeviceCommandUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetRoomOrderUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetRoomsExpandedByDefaultUseCase
+import com.neteinstein.donaclone.core.domain.usecase.SettleShutterMotionUseCase
+import com.neteinstein.donaclone.core.domain.usecase.StartDeviceMotionUseCase
+import com.neteinstein.donaclone.core.domain.usecase.StartShutterMotionUseCase
+import com.neteinstein.donaclone.core.domain.usecase.StopShutterMotionUseCase
 import com.neteinstein.donaclone.core.model.Device
 import com.neteinstein.donaclone.core.model.DeviceCommand
 import com.neteinstein.donaclone.core.model.DeviceDisplayItem
@@ -29,8 +36,6 @@ import com.neteinstein.donaclone.core.model.groupDevices
 import com.neteinstein.donaclone.core.model.isActionlessSensor
 import com.neteinstein.donaclone.core.model.isDeviceOpenOrOn
 import com.neteinstein.donaclone.core.model.isOrphanedActionSensor
-import com.neteinstein.donaclone.core.model.shutterMotion
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -57,9 +62,10 @@ data class DevicesUiState(
      * device kind (locks, sirens, ...) the hub never reports a persisted on/off state for. */
     val recentlyFiredDeviceIds: Set<Int> = emptySet(),
     val collapsedRoomIds: Set<Int> = emptySet(),
-    /** Devices physically on the move because of a tap on this tab, keyed by the tile's primary
-     * device id: a blind travelling, a garage door opening. The hub never reports motion itself,
-     * so this is the app's own estimate. See [DeviceMotion]. */
+    /** Devices physically on the move because of a tap in this app (this tab or a device's
+     * detail screen), keyed by the tile's primary device id: a blind travelling, a garage door
+     * opening. The hub never reports motion itself, so this is the app's own estimate. See
+     * [DeviceMotion]. */
     val motions: Map<Int, DeviceMotion> = emptyMap(),
     /** The user's drag-to-reorder room/category order, as persisted — empty until they've ever
      * dragged one. Room ids the user never placed (new to the hub, or dragged before they existed)
@@ -120,6 +126,13 @@ class DevicesViewModel(
     private val setRoomsExpandedByDefault: SetRoomsExpandedByDefaultUseCase,
     private val observeRoomOrder: ObserveRoomOrderUseCase,
     private val setRoomOrder: SetRoomOrderUseCase,
+    observeDeviceMotions: ObserveDeviceMotionsUseCase,
+    private val getDeviceMotion: GetDeviceMotionUseCase,
+    private val startDeviceMotion: StartDeviceMotionUseCase,
+    private val endDeviceMotion: EndDeviceMotionUseCase,
+    private val startShutterMotion: StartShutterMotionUseCase,
+    private val stopShutterMotion: StopShutterMotionUseCase,
+    private val settleShutterMotion: SettleShutterMotionUseCase,
     private val clock: Clock,
 ) : ViewModel() {
     private val _uiState =
@@ -133,9 +146,6 @@ class DevicesViewModel(
     private val lastNonZeroDimmerPercentage = mutableMapOf<Int, Int>()
     private var hasSeededCollapseState = false
 
-    /** Ends each [DevicesUiState.motions] entry once its travel time is up, keyed the same way. */
-    private val motionTimers = mutableMapOf<Int, Job>()
-
     /** Which way a shutter was travelling when the user stopped it mid-way, so the next tap sends
      * it back the way it came. Cleared as soon as it moves again. */
     private val stoppedMidway = mutableMapOf<Int, MotionDirection>()
@@ -147,7 +157,11 @@ class DevicesViewModel(
                 _uiState.update { it.copy(devices = it.devices.map { device -> device.withUpdate(update) }) }
                 rememberNonZeroDimmerPercentage(update)
                 endMotionIfContactClosed(update)
+                settleShutterMotion(update)
             }
+        }
+        viewModelScope.launch {
+            observeDeviceMotions().collect { motions -> _uiState.update { it.copy(motions = motions) } }
         }
         viewModelScope.launch {
             val persistedOrder = observeRoomOrder().first()
@@ -234,10 +248,8 @@ class DevicesViewModel(
      * closes fully (the detail screen's explicit Open/Close buttons cover every other case).
      */
     fun onShutterTap(device: Device.Shutter) {
-        val now = clock.nowMillis()
-        val motion = activeMotion(device.id, now)
-        if (motion != null) {
-            stopShutter(device, motion, now)
+        if (getDeviceMotion(device.id) != null) {
+            stopShutter(device)
             return
         }
         val open =
@@ -264,12 +276,11 @@ class DevicesViewModel(
         target: Int,
         command: DeviceCommand,
     ) {
-        val motion = shutterMotion(device, target, clock.nowMillis())
         stoppedMidway -= device.id
-        if (motion.durationMillis > 0) startMotion(device.id, motion) else endMotion(device.id)
+        startShutterMotion(device, target)
         setShutterPercentageLocally(device.id, target)
         execute(command) {
-            endMotion(device.id)
+            endDeviceMotion(device.id)
             setShutterPercentageLocally(device.id, device.percentage)
         }
     }
@@ -277,16 +288,11 @@ class DevicesViewModel(
     /** The hub has no stop action for a shutter (protocol notes §11.2: CLOSE/OPEN/PERCENTAGE
      * only), so stopping one means sending it to where it is right now, estimated from the travel
      * time. UNCONFIRMED that the hub halts on a percentage sent mid-travel, see protocol notes §4. */
-    private fun stopShutter(
-        device: Device.Shutter,
-        motion: DeviceMotion,
-        now: Long,
-    ) {
-        val here = motion.estimatedPercentageAt(now) ?: return
-        endMotion(device.id)
-        stoppedMidway[device.id] = motion.direction
-        setShutterPercentageLocally(device.id, here)
-        execute(DeviceCommand.SetShutterPercentage(device.id, here))
+    private fun stopShutter(device: Device.Shutter) {
+        val stop = stopShutterMotion(device) ?: return
+        stoppedMidway[device.id] = stop.direction
+        setShutterPercentageLocally(device.id, stop.percentage)
+        execute(DeviceCommand.SetShutterPercentage(device.id, stop.percentage))
     }
 
     private fun setShutterPercentageLocally(
@@ -337,7 +343,7 @@ class DevicesViewModel(
     private fun onMotorTap(item: DeviceDisplayItem) {
         val key = item.primary.id
         val now = clock.nowMillis()
-        val motion = activeMotion(key, now)
+        val motion = getDeviceMotion(key)
         val (openRelay, closeRelay) = relaysOf(item)
         val contactSaysClosed = item.primary !is Device.Pulse && !isDeviceOpenOrOn(item.primary)
 
@@ -348,14 +354,14 @@ class DevicesViewModel(
                     MotionDirection.CLOSING -> MotionDirection.OPENING
                     else -> if (contactSaysClosed) MotionDirection.OPENING else MotionDirection.CLOSING
                 }
-            startMotion(key, motorMotion(direction, now, tapReverses = true))
+            startDeviceMotion(key, motorMotion(direction, now, tapReverses = true))
             fireRelay(if (direction == MotionDirection.OPENING) openRelay else closeRelay, key)
             return
         }
 
         val relay = openRelay ?: closeRelay ?: return
         if (motion != null) {
-            endMotion(key)
+            endDeviceMotion(key)
             execute(DeviceCommand.FirePulse(relay.id))
             return
         }
@@ -365,7 +371,7 @@ class DevicesViewModel(
                 contactSaysClosed -> MotionDirection.OPENING
                 else -> MotionDirection.UNKNOWN
             }
-        startMotion(key, motorMotion(direction, now, tapReverses = false))
+        startDeviceMotion(key, motorMotion(direction, now, tapReverses = false))
         fireRelay(relay, key)
     }
 
@@ -384,41 +390,17 @@ class DevicesViewModel(
     private fun fireRelay(
         relay: Device.Pulse,
         motionKey: Int,
-    ) = execute(DeviceCommand.FirePulse(relay.id)) { endMotion(motionKey) }
+    ) = execute(DeviceCommand.FirePulse(relay.id)) { endDeviceMotion(motionKey) }
 
     /** A garage door's contact reporting closed means a closing (or unknown-direction) door got
      * there before its travel window ran out. An opening one can't be judged that way: its contact
      * opens the moment it starts moving, not when it arrives. Only a contact counts. A lone
      * relay's own status push (on as it fires, off after) says nothing about where the door is. */
     private fun endMotionIfContactClosed(update: DeviceUpdate) {
-        val motion = _uiState.value.motions[update.deviceId] ?: return
+        val motion = getDeviceMotion(update.deviceId) ?: return
         if (motion.direction == MotionDirection.OPENING) return
         val contact = _uiState.value.devices.firstOrNull { it.id == update.deviceId } as? Device.BinaryInput ?: return
-        if (!contact.isActive) endMotion(update.deviceId)
-    }
-
-    private fun activeMotion(
-        key: Int,
-        now: Long,
-    ): DeviceMotion? = _uiState.value.motions[key]?.takeIf { it.isActiveAt(now) }
-
-    private fun startMotion(
-        key: Int,
-        motion: DeviceMotion,
-    ) {
-        motionTimers.remove(key)?.cancel()
-        _uiState.update { it.copy(motions = it.motions + (key to motion)) }
-        motionTimers[key] =
-            viewModelScope.launch {
-                delay(motion.durationMillis)
-                motionTimers.remove(key)
-                _uiState.update { it.copy(motions = it.motions - key) }
-            }
-    }
-
-    private fun endMotion(key: Int) {
-        motionTimers.remove(key)?.cancel()
-        _uiState.update { it.copy(motions = it.motions - key) }
+        if (!contact.isActive) endDeviceMotion(update.deviceId)
     }
 
     fun setDimmerPercentage(

@@ -13,6 +13,7 @@ import com.neteinstein.donaclone.core.data.device.DeviceRepositoryImpl
 import com.neteinstein.donaclone.core.data.house.DiscoveryRepositoryImpl
 import com.neteinstein.donaclone.core.data.house.HouseRepositoryImpl
 import com.neteinstein.donaclone.core.data.mapper.HouseMapper
+import com.neteinstein.donaclone.core.data.motion.DeviceMotionRepositoryImpl
 import com.neteinstein.donaclone.core.data.roomsdisplay.RoomsDisplayRepositoryImpl
 import com.neteinstein.donaclone.core.data.shutterinversion.ShutterInversionRepositoryImpl
 import com.neteinstein.donaclone.core.data.theme.ThemeRepositoryImpl
@@ -28,6 +29,7 @@ import com.neteinstein.donaclone.core.domain.repository.AuthRepository
 import com.neteinstein.donaclone.core.domain.repository.BiometricRepository
 import com.neteinstein.donaclone.core.domain.repository.ConnectivityRepository
 import com.neteinstein.donaclone.core.domain.repository.DebugRepository
+import com.neteinstein.donaclone.core.domain.repository.DeviceMotionRepository
 import com.neteinstein.donaclone.core.domain.repository.DeviceRepository
 import com.neteinstein.donaclone.core.domain.repository.DiscoveryRepository
 import com.neteinstein.donaclone.core.domain.repository.HouseRepository
@@ -60,6 +62,7 @@ val dataModule =
             )
         }
         single<DeviceRepository> { DeviceRepositoryImpl(api = get(), shutterInversion = get()) }
+        single<DeviceMotionRepository> { DeviceMotionRepositoryImpl() }
         single<AmbienceRepository> { AmbienceRepositoryImpl(api = get(), shutterInversion = get()) }
         single<AuditLogRepository> { AuditLogRepositoryImpl(api = get()) }
         single<UserRepository> { UserRepositoryImpl(api = get()) }

@@ -1,8 +1,5 @@
 package com.neteinstein.donaclone.core.designsystem.component
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -17,7 +14,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -41,25 +40,47 @@ fun InterruptAction.label(): String =
  *
  * Advances smoothly on its own, so the caller doesn't need to emit new state every frame. It
  * picks up mid-way if the composable enters composition late (scrolled back into view), and
- * holds at 1 once the time is up.
+ * holds at 1 once the time is up. It reads the clock on every frame rather than running an
+ * animation, so it keeps real time even with system animations turned off or slowed down, which
+ * would otherwise make an animation jump straight to its end.
  */
 @Composable
 fun rememberTimedProgress(
     startedAtMillis: Long,
     durationMillis: Long,
 ): State<Float> {
-    val progress = remember(startedAtMillis, durationMillis) { Animatable(timedFraction(startedAtMillis, durationMillis)) }
+    val progress = remember(startedAtMillis, durationMillis) { mutableFloatStateOf(timedFraction(startedAtMillis, durationMillis)) }
     LaunchedEffect(progress) {
-        val remainingMillis = startedAtMillis + durationMillis - System.currentTimeMillis()
-        if (remainingMillis > 0) {
-            val tweenMillis = remainingMillis.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-            progress.animateTo(1f, tween(durationMillis = tweenMillis, easing = LinearEasing))
-        } else {
-            progress.snapTo(1f)
+        while (progress.floatValue < 1f) {
+            withFrameMillis { progress.floatValue = timedFraction(startedAtMillis, durationMillis) }
         }
     }
-    return progress.asState()
+    return progress
 }
+
+/**
+ * Where a repeating cycle of [periodMillis] is at, 0..1, counted from [startedAtMillis]: the phase
+ * of a "busy, no idea how long" loop. Read from the clock each frame like [rememberTimedProgress],
+ * so it keeps moving with system animations off.
+ */
+@Composable
+fun rememberLoopPhase(
+    startedAtMillis: Long,
+    periodMillis: Long,
+): State<Float> {
+    val phase = remember(startedAtMillis, periodMillis) { mutableFloatStateOf(loopFraction(startedAtMillis, periodMillis)) }
+    LaunchedEffect(phase) {
+        while (true) {
+            withFrameMillis { phase.floatValue = loopFraction(startedAtMillis, periodMillis) }
+        }
+    }
+    return phase
+}
+
+private fun loopFraction(
+    startedAtMillis: Long,
+    periodMillis: Long,
+): Float = Math.floorMod(System.currentTimeMillis() - startedAtMillis, periodMillis).toFloat() / periodMillis
 
 private fun timedFraction(
     startedAtMillis: Long,
