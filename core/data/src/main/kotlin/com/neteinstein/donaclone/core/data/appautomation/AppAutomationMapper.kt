@@ -3,20 +3,27 @@ package com.neteinstein.donaclone.core.data.appautomation
 import com.neteinstein.donaclone.core.database.appautomation.AppAutomationEntity
 import com.neteinstein.donaclone.core.model.AppAction
 import com.neteinstein.donaclone.core.model.AppAutomation
+import com.neteinstein.donaclone.core.model.AppCondition
 import com.neteinstein.donaclone.core.model.AppTrigger
 import com.neteinstein.donaclone.core.model.DeviceCommand
+import com.neteinstein.donaclone.core.model.DeviceStateCheck
+import com.neteinstein.donaclone.core.model.DeviceStateKind
 import com.neteinstein.donaclone.core.model.GeoPoint
 import com.neteinstein.donaclone.core.model.LocationTransition
+import com.neteinstein.donaclone.core.model.PlacePresence
 import com.neteinstein.donaclone.core.model.SunEvent
+import com.neteinstein.donaclone.core.model.SunPeriod
+import com.neteinstein.donaclone.core.model.TimeOfDay
 import com.neteinstein.donaclone.core.model.WifiTransition
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import timber.log.Timber
+import java.time.DayOfWeek
 
 /**
- * Turns [AppAutomation]s into rows and back. The trigger and actions go into JSON columns (see
+ * Turns [AppAutomation]s into rows and back. The trigger, conditions and actions go into JSON columns (see
  * [AppAutomationEntity]) through the DTOs below rather than the domain types, so the stored
  * format stays put when a domain class is renamed or reshaped: enum values are written by name
  * and every kind carries an explicit `type` tag.
@@ -35,6 +42,8 @@ class AppAutomationMapper {
             name = automation.name,
             enabled = automation.enabled,
             triggerJson = json.encodeToString(TriggerDto.serializer(), automation.trigger.toDto()),
+            conditionsJson =
+                json.encodeToString(ListSerializer(ConditionDto.serializer()), automation.conditions.map { it.toDto() }),
             actionsJson = json.encodeToString(ListSerializer(ActionDto.serializer()), automation.actions.map { it.toDto() }),
         )
 
@@ -48,6 +57,8 @@ class AppAutomationMapper {
                 name = entity.name,
                 enabled = entity.enabled,
                 trigger = json.decodeFromString(TriggerDto.serializer(), entity.triggerJson).toDomain(),
+                conditions =
+                    json.decodeFromString(ListSerializer(ConditionDto.serializer()), entity.conditionsJson).map { it.toDomain() },
                 actions = json.decodeFromString(ListSerializer(ActionDto.serializer()), entity.actionsJson).map { it.toDomain() },
             )
         }.onFailure { Timber.w(it, "Skipping unreadable app automation %d", entity.id) }
@@ -60,6 +71,7 @@ class AppAutomationMapper {
             is AppTrigger.Sun ->
                 TriggerDto.Sun(event.name, offsetMinutes, location.latitude, location.longitude)
             is AppTrigger.Wifi -> TriggerDto.Wifi(ssid, transition.name)
+            is AppTrigger.Time -> TriggerDto.Time(time.minuteOfDay, days.toDto())
         }
 
     private fun TriggerDto.toDomain(): AppTrigger =
@@ -68,7 +80,35 @@ class AppAutomationMapper {
                 AppTrigger.Location(GeoPoint(latitude, longitude), radiusMeters, LocationTransition.valueOf(transition))
             is TriggerDto.Sun -> AppTrigger.Sun(SunEvent.valueOf(event), offsetMinutes, GeoPoint(latitude, longitude))
             is TriggerDto.Wifi -> AppTrigger.Wifi(ssid, WifiTransition.valueOf(transition))
+            is TriggerDto.Time -> AppTrigger.Time(TimeOfDay.ofMinuteOfDay(minuteOfDay), days.toDays())
         }
+
+    private fun AppCondition.toDto(): ConditionDto =
+        when (this) {
+            is AppCondition.TimeWindow -> ConditionDto.Time(from.minuteOfDay, until.minuteOfDay, days.toDto())
+            is AppCondition.Sun -> ConditionDto.Sun(period.name, offsetMinutes, location.latitude, location.longitude)
+            is AppCondition.Location ->
+                ConditionDto.Location(center.latitude, center.longitude, radiusMeters, presence.name)
+            is AppCondition.Wifi -> ConditionDto.Wifi(ssid, connected)
+            is AppCondition.DeviceState -> ConditionDto.Device(deviceId, deviceName, kind.name, check.name, value)
+        }
+
+    private fun ConditionDto.toDomain(): AppCondition =
+        when (this) {
+            is ConditionDto.Time ->
+                AppCondition.TimeWindow(TimeOfDay.ofMinuteOfDay(fromMinute), TimeOfDay.ofMinuteOfDay(untilMinute), days.toDays())
+            is ConditionDto.Sun -> AppCondition.Sun(SunPeriod.valueOf(period), offsetMinutes, GeoPoint(latitude, longitude))
+            is ConditionDto.Location ->
+                AppCondition.Location(GeoPoint(latitude, longitude), radiusMeters, PlacePresence.valueOf(presence))
+            is ConditionDto.Wifi -> AppCondition.Wifi(ssid, connected)
+            is ConditionDto.Device ->
+                AppCondition.DeviceState(deviceId, deviceName, DeviceStateKind.valueOf(kind), DeviceStateCheck.valueOf(check), value)
+        }
+
+    /** Days as ISO numbers, Monday 1 to Sunday 7, in order. */
+    private fun Set<DayOfWeek>.toDto(): List<Int> = map { it.value }.sorted()
+
+    private fun List<Int>.toDays(): Set<DayOfWeek> = mapTo(mutableSetOf()) { DayOfWeek.of(it) }
 
     private fun AppAction.toDto(): ActionDto =
         when (this) {
@@ -143,6 +183,59 @@ internal sealed interface TriggerDto {
         val ssid: String,
         val transition: String,
     ) : TriggerDto
+
+    @Serializable
+    @SerialName("time")
+    data class Time(
+        val minuteOfDay: Int,
+        val days: List<Int> = emptyList(),
+    ) : TriggerDto
+}
+
+@Serializable
+internal sealed interface ConditionDto {
+    @Serializable
+    @SerialName("time")
+    data class Time(
+        val fromMinute: Int,
+        val untilMinute: Int,
+        val days: List<Int> = emptyList(),
+    ) : ConditionDto
+
+    @Serializable
+    @SerialName("sun")
+    data class Sun(
+        val period: String,
+        val offsetMinutes: Int,
+        val latitude: Double,
+        val longitude: Double,
+    ) : ConditionDto
+
+    @Serializable
+    @SerialName("location")
+    data class Location(
+        val latitude: Double,
+        val longitude: Double,
+        val radiusMeters: Int,
+        val presence: String,
+    ) : ConditionDto
+
+    @Serializable
+    @SerialName("wifi")
+    data class Wifi(
+        val ssid: String,
+        val connected: Boolean,
+    ) : ConditionDto
+
+    @Serializable
+    @SerialName("device")
+    data class Device(
+        val deviceId: Int,
+        val deviceName: String,
+        val kind: String,
+        val check: String,
+        val value: Double? = null,
+    ) : ConditionDto
 }
 
 @Serializable

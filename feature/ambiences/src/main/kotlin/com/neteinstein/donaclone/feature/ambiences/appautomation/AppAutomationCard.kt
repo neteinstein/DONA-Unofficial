@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Card
@@ -66,9 +67,9 @@ fun AppAutomationCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = AppAutomationText.trigger(automation.trigger),
+                    text = AppAutomationText.summary(automation),
                     style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -91,4 +92,5 @@ internal fun iconFor(trigger: AppTrigger): ImageVector =
         is AppTrigger.Location -> Icons.Filled.LocationOn
         is AppTrigger.Sun -> Icons.Filled.WbTwilight
         is AppTrigger.Wifi -> Icons.Filled.Wifi
+        is AppTrigger.Time -> Icons.Filled.Schedule
     }

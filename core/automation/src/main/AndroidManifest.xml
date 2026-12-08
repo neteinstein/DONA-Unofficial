@@ -13,8 +13,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Geofences and alarms are wiped by a reboot; AppAutomationRescheduleReceiver puts them back. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- Sunrise/sunset on the minute. Without it (the user can turn it off), sun triggers still
-         fire, just a little less punctually - see SunAlarmScheduler. -->
+    <!-- Sunrise/sunset and clock times on the minute. Without it (the user can turn it off), those
+         triggers still fire, just a little less punctually - see TriggerAlarmScheduler. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
@@ -23,7 +23,7 @@
             android:name=".geofence.GeofenceTransitionReceiver"
             android:exported="false" />
         <receiver
-            android:name=".sun.SunAlarmReceiver"
+            android:name=".alarm.TriggerAlarmReceiver"
             android:exported="false" />
         <receiver
             android:name=".wifi.WifiChangeReceiver"

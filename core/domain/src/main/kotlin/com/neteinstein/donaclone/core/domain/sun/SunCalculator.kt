@@ -2,6 +2,7 @@ package com.neteinstein.donaclone.core.domain.sun
 
 import com.neteinstein.donaclone.core.model.GeoPoint
 import com.neteinstein.donaclone.core.model.SunEvent
+import com.neteinstein.donaclone.core.model.SunPeriod
 import kotlin.math.acos
 import kotlin.math.asin
 import kotlin.math.ceil
@@ -42,6 +43,46 @@ object SunCalculator {
             if (shifted > afterMillis) return shifted
         }
         return null
+    }
+
+    /** The last [event] at [location] that, once shifted by [offsetMinutes], falls at or before
+     * [atMillis]. Null only if there was none within [SEARCH_DAYS]. */
+    fun previous(
+        event: SunEvent,
+        location: GeoPoint,
+        offsetMinutes: Int,
+        atMillis: Long,
+    ): Long? {
+        val offsetMillis = offsetMinutes * 60_000L
+        val lastDay = floor(atMillis / MILLIS_PER_DAY.toDouble()).toLong() + 1
+        for (epochDay in lastDay downTo lastDay - SEARCH_DAYS) {
+            val time = eventOn(epochDay, event, location) ?: continue
+            val shifted = time + offsetMillis
+            if (shifted <= atMillis) return shifted
+        }
+        return null
+    }
+
+    /**
+     * Whether [atMillis] is within [period] at [location]: dark runs from sunset to sunrise,
+     * daylight from sunrise to sunset, each narrowed at both ends by [offsetMinutes] (widened when
+     * negative). Works by asking which of the period's two edges happened last, which also gets
+     * the polar night and the midnight sun right: weeks since the last sunset is still dark.
+     */
+    fun isWithin(
+        period: SunPeriod,
+        location: GeoPoint,
+        offsetMinutes: Int,
+        atMillis: Long,
+    ): Boolean {
+        val (startEvent, endEvent) =
+            when (period) {
+                SunPeriod.DARK -> SunEvent.SUNSET to SunEvent.SUNRISE
+                SunPeriod.DAYLIGHT -> SunEvent.SUNRISE to SunEvent.SUNSET
+            }
+        val lastStart = previous(startEvent, location, offsetMinutes, atMillis) ?: return false
+        val lastEnd = previous(endEvent, location, -offsetMinutes, atMillis) ?: return true
+        return lastStart > lastEnd
     }
 
     /** The [event] for the solar day closest to UTC day [epochDay], or null if the sun stays

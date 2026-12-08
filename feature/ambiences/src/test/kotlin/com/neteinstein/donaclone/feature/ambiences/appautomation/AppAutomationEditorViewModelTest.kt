@@ -9,20 +9,26 @@ import com.neteinstein.donaclone.core.domain.usecase.GetCurrentLocationUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetCurrentSessionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetCurrentWifiSsidUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetDevicesUseCase
-import com.neteinstein.donaclone.core.domain.usecase.GetNextSunEventUseCase
+import com.neteinstein.donaclone.core.domain.usecase.GetNextTriggerTimeUseCase
 import com.neteinstein.donaclone.core.domain.usecase.RunAppAutomationUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SaveAppAutomationUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SyncAppAutomationsUseCase
 import com.neteinstein.donaclone.core.model.Ambience
 import com.neteinstein.donaclone.core.model.AppAction
 import com.neteinstein.donaclone.core.model.AppAutomation
+import com.neteinstein.donaclone.core.model.AppCondition
 import com.neteinstein.donaclone.core.model.AppTrigger
 import com.neteinstein.donaclone.core.model.AuthSession
 import com.neteinstein.donaclone.core.model.Device
 import com.neteinstein.donaclone.core.model.DeviceCommand
+import com.neteinstein.donaclone.core.model.DeviceStateCheck
+import com.neteinstein.donaclone.core.model.DeviceStateKind
 import com.neteinstein.donaclone.core.model.GeoPoint
 import com.neteinstein.donaclone.core.model.LocationTransition
+import com.neteinstein.donaclone.core.model.PlacePresence
 import com.neteinstein.donaclone.core.model.SunEvent
+import com.neteinstein.donaclone.core.model.SunPeriod
+import com.neteinstein.donaclone.core.model.TimeOfDay
 import com.neteinstein.donaclone.core.model.WifiTransition
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -42,6 +48,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.time.DayOfWeek
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppAutomationEditorViewModelTest {
@@ -56,7 +63,7 @@ class AppAutomationEditorViewModelTest {
     private val getCurrentSession = mockk<GetCurrentSessionUseCase>()
     private val getCurrentLocation = mockk<GetCurrentLocationUseCase>()
     private val getCurrentWifiSsid = mockk<GetCurrentWifiSsidUseCase>()
-    private val getNextSunEvent = mockk<GetNextSunEventUseCase>()
+    private val getNextTriggerTime = mockk<GetNextTriggerTimeUseCase>()
 
     private val home = GeoPoint(38.7223, -9.1393)
     private val hallLight = Device.BinaryOutput(id = 7, name = "Hall light", isOn = false)
@@ -70,7 +77,7 @@ class AppAutomationEditorViewModelTest {
         coEvery { getDevices() } returns DonaResult.Success(listOf(hallLight, doorSensor))
         coEvery { getAmbiences() } returns DonaResult.Success(listOf(evening))
         coEvery { getCurrentLocation() } returns home
-        every { getNextSunEvent(any(), any(), any()) } returns 1_000L
+        every { getNextTriggerTime(any()) } returns 1_000L
         coEvery { saveAppAutomation(any()) } returns DonaResult.Success(1L)
     }
 
@@ -92,7 +99,7 @@ class AppAutomationEditorViewModelTest {
             getCurrentSession = getCurrentSession,
             getCurrentLocation = getCurrentLocation,
             getCurrentWifiSsid = getCurrentWifiSsid,
-            getNextSunEvent = getNextSunEvent,
+            getNextTriggerTime = getNextTriggerTime,
         )
 
     @Test
@@ -107,6 +114,8 @@ class AppAutomationEditorViewModelTest {
             assertEquals("Home", state.houseName)
             assertEquals(listOf(hallLight), state.devices)
             assertEquals(listOf(evening), state.scenes)
+            // A condition can check a sensor, though an action can't drive one.
+            assertEquals(listOf(hallLight, doorSensor), state.conditionDevices)
         }
 
     @Test
@@ -199,15 +208,15 @@ class AppAutomationEditorViewModelTest {
             dispatcher.scheduler.advanceUntilIdle()
 
             viewModel.setTriggerKind(TriggerKind.SUN)
-            assertNull(viewModel.uiState.value.nextSunEventMillis)
+            assertNull(viewModel.uiState.value.nextTriggerMillis)
 
             viewModel.useCurrentLocation()
             dispatcher.scheduler.advanceUntilIdle()
             viewModel.setSunEvent(SunEvent.SUNRISE)
             viewModel.setSunOffset(-15)
 
-            assertEquals(1_000L, viewModel.uiState.value.nextSunEventMillis)
-            verify { getNextSunEvent(SunEvent.SUNRISE, home, -15) }
+            assertEquals(1_000L, viewModel.uiState.value.nextTriggerMillis)
+            verify { getNextTriggerTime(AppTrigger.Sun(SunEvent.SUNRISE, -15, home)) }
         }
 
     @Test
@@ -226,7 +235,7 @@ class AppAutomationEditorViewModelTest {
     @Test
     fun `run now sends the actions as they stand and reports back`() =
         runTest(dispatcher) {
-            coEvery { runAppAutomation(any()) } returns DonaResult.Error(DonaFailure.Unreachable("Can't reach the hub"))
+            coEvery { runAppAutomation(any(), any()) } returns DonaResult.Error(DonaFailure.Unreachable("Can't reach the hub"))
             val viewModel = createViewModel()
             dispatcher.scheduler.advanceUntilIdle()
 
@@ -236,7 +245,10 @@ class AppAutomationEditorViewModelTest {
             viewModel.runNow()
             dispatcher.scheduler.advanceUntilIdle()
 
-            coVerify { runAppAutomation(match { it.trigger == AppTrigger.Wifi("HomeNet", WifiTransition.CONNECT) }) }
+            // Without checking the conditions: it's a test of the actions.
+            coVerify {
+                runAppAutomation(match { it.trigger == AppTrigger.Wifi("HomeNet", WifiTransition.CONNECT) }, checkConditions = false)
+            }
             assertEquals("Can't reach the hub", viewModel.uiState.value.message)
             assertFalse(viewModel.uiState.value.isRunning)
         }
@@ -257,5 +269,85 @@ class AppAutomationEditorViewModelTest {
             dispatcher.scheduler.advanceUntilIdle()
             coVerify { deleteAppAutomation(9) }
             assertTrue(viewModel.uiState.value.isDone)
+        }
+
+    @Test
+    fun `a clock-time trigger with conditions saves with them, and shows when it next fires`() =
+        runTest(dispatcher) {
+            val viewModel = createViewModel()
+            dispatcher.scheduler.advanceUntilIdle()
+            val lightOff = AppCondition.DeviceState(7, "Hall light", DeviceStateKind.SWITCH, DeviceStateCheck.OFF)
+            val evenings = AppCondition.TimeWindow(TimeOfDay(18, 0), TimeOfDay(23, 0))
+
+            viewModel.setTriggerKind(TriggerKind.TIME)
+            viewModel.setTriggerTime(TimeOfDay(7, 30))
+            viewModel.toggleTriggerDay(DayOfWeek.SUNDAY)
+            viewModel.addCondition(lightOff)
+            viewModel.addCondition(AppCondition.Wifi("HomeNet", connected = true))
+            viewModel.updateCondition(1, evenings)
+            viewModel.addAction(AppAction.RunScene(3, "Evening"))
+            viewModel.save()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            val trigger = AppTrigger.Time(TimeOfDay(7, 30), DayOfWeek.entries.toSet() - DayOfWeek.SUNDAY)
+            assertEquals(1_000L, viewModel.uiState.value.nextTriggerMillis)
+            verify { getNextTriggerTime(trigger) }
+            coVerify {
+                saveAppAutomation(
+                    match {
+                        it.trigger == trigger && it.conditions == listOf(lightOff, evenings) && it.name == "Mon, Tue, Wed, Thu, Fri, Sat at 07:30"
+                    },
+                )
+            }
+        }
+
+    @Test
+    fun `conditions about the house move with it, and an existing one loads its place`() =
+        runTest(dispatcher) {
+            val elsewhere = GeoPoint(41.15, -8.61)
+            val dark = AppCondition.Sun(SunPeriod.DARK, 0, elsewhere)
+            val atHome = AppCondition.Location(elsewhere, 150, PlacePresence.AT)
+            coEvery { getAppAutomation(4) } returns
+                AppAutomation(
+                    id = 4,
+                    houseName = "Home",
+                    name = "Night",
+                    trigger = AppTrigger.Wifi("HomeNet", WifiTransition.CONNECT),
+                    conditions = listOf(dark, atHome),
+                    actions = listOf(AppAction.RunScene(3, "Evening")),
+                )
+            val viewModel = createViewModel(id = 4)
+            dispatcher.scheduler.advanceUntilIdle()
+            assertEquals(elsewhere, viewModel.uiState.value.place)
+
+            viewModel.useCurrentLocation()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            assertEquals(listOf(dark.copy(location = home), atHome.copy(center = home)), viewModel.uiState.value.conditions)
+            viewModel.removeCondition(0)
+            assertEquals(listOf(atHome.copy(center = home)), viewModel.uiState.value.conditions)
+        }
+
+    @Test
+    fun `days toggle, with all seven meaning every day and the last one staying on`() {
+        val weekend = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
+
+        assertEquals(DayOfWeek.entries.toSet() - DayOfWeek.MONDAY, AppAutomationEditorViewModel.toggleDay(emptySet(), DayOfWeek.MONDAY))
+        assertEquals(setOf(DayOfWeek.SUNDAY), AppAutomationEditorViewModel.toggleDay(weekend, DayOfWeek.SATURDAY))
+        assertEquals(setOf(DayOfWeek.SUNDAY), AppAutomationEditorViewModel.toggleDay(setOf(DayOfWeek.SUNDAY), DayOfWeek.SUNDAY))
+        assertEquals(emptySet<DayOfWeek>(), AppAutomationEditorViewModel.toggleDay(DayOfWeek.entries.toSet() - DayOfWeek.FRIDAY, DayOfWeek.FRIDAY))
+    }
+
+    @Test
+    fun `the Wi-Fi for a condition is handed back, or the reason it can't be`() =
+        runTest(dispatcher) {
+            every { getCurrentWifiSsid() } returnsMany listOf("HomeNet", null)
+            val viewModel = createViewModel()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            assertEquals("HomeNet", viewModel.currentWifiSsid())
+            assertNull(viewModel.currentWifiSsid())
+            assertTrue(viewModel.uiState.value.message!!.contains("isn't on Wi-Fi"))
+            assertEquals("", viewModel.uiState.value.ssid)
         }
 }

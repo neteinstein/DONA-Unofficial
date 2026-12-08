@@ -68,12 +68,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.neteinstein.donaclone.core.designsystem.component.LoadingState
 import com.neteinstein.donaclone.core.model.AppAction
+import com.neteinstein.donaclone.core.model.AppCondition
+import com.neteinstein.donaclone.core.model.AppTrigger
 import com.neteinstein.donaclone.core.model.GeoPoint
 import com.neteinstein.donaclone.core.model.LocationTransition
 import com.neteinstein.donaclone.core.model.SunEvent
+import com.neteinstein.donaclone.core.model.TimeOfDay
 import com.neteinstein.donaclone.core.model.WifiTransition
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -143,8 +147,14 @@ fun AppAutomationEditorRoute(
                 onSunOffsetChange = viewModel::setSunOffset,
                 onWifiTransitionChange = viewModel::setWifiTransition,
                 onSsidChange = viewModel::setSsid,
+                onTriggerTimeChange = viewModel::setTriggerTime,
+                onTriggerDayToggle = viewModel::toggleTriggerDay,
                 onUseCurrentLocation = { withLocation(viewModel::useCurrentLocation) },
                 onUseCurrentWifi = { withLocation(viewModel::useCurrentWifi) },
+                onUseCurrentWifiFor = { use -> withLocation { viewModel.currentWifiSsid()?.let(use) } },
+                onAddCondition = viewModel::addCondition,
+                onUpdateCondition = viewModel::updateCondition,
+                onRemoveCondition = viewModel::removeCondition,
                 onAddAction = viewModel::addAction,
                 onRemoveAction = viewModel::removeAction,
                 onRetryPicker = viewModel::retryPickerOptions,
@@ -184,8 +194,15 @@ data class AppAutomationEditorCallbacks(
     val onSunOffsetChange: (Int) -> Unit,
     val onWifiTransitionChange: (WifiTransition) -> Unit,
     val onSsidChange: (String) -> Unit,
+    val onTriggerTimeChange: (TimeOfDay) -> Unit,
+    val onTriggerDayToggle: (DayOfWeek) -> Unit,
     val onUseCurrentLocation: () -> Unit,
     val onUseCurrentWifi: () -> Unit,
+    /** Looks up the current Wi-Fi for a condition, handing its name to the callback. */
+    val onUseCurrentWifiFor: ((String) -> Unit) -> Unit,
+    val onAddCondition: (AppCondition) -> Unit,
+    val onUpdateCondition: (Int, AppCondition) -> Unit,
+    val onRemoveCondition: (Int) -> Unit,
     val onAddAction: (AppAction) -> Unit,
     val onRemoveAction: (Int) -> Unit,
     val onRetryPicker: () -> Unit,
@@ -211,6 +228,8 @@ fun AppAutomationEditorScreen(
     }
     var confirmDelete by remember { mutableStateOf(false) }
     var addingAction by remember { mutableStateOf(false) }
+    // The condition being edited: its index, NEW_CONDITION for a new one, or null for none.
+    var editingCondition by remember { mutableStateOf<Int?>(null) }
 
     if (confirmDelete) {
         AlertDialog(
@@ -224,6 +243,24 @@ fun AppAutomationEditorScreen(
                 }) { Text("Delete") }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        )
+    }
+    editingCondition?.let { index ->
+        AppConditionDialog(
+            initial = state.conditions.getOrNull(index),
+            context =
+                ConditionDialogContext(
+                    place = state.place,
+                    isLocating = state.isLocating,
+                    devices = state.conditionDevices,
+                    onUseCurrentLocation = callbacks.onUseCurrentLocation,
+                    onUseCurrentWifi = callbacks.onUseCurrentWifiFor,
+                ),
+            onSave = { condition ->
+                if (index == NEW_CONDITION) callbacks.onAddCondition(condition) else callbacks.onUpdateCondition(index, condition)
+                editingCondition = null
+            },
+            onDismiss = { editingCondition = null },
         )
     }
     if (addingAction) {
@@ -298,6 +335,20 @@ fun AppAutomationEditorScreen(
                 TriggerKind.LOCATION -> LocationTriggerFields(state, callbacks)
                 TriggerKind.SUN -> SunTriggerFields(state, callbacks)
                 TriggerKind.WIFI -> WifiTriggerFields(state, callbacks)
+                TriggerKind.TIME -> TimeTriggerFields(state, callbacks)
+            }
+
+            HorizontalDivider()
+            SectionTitle("Only if")
+            ConditionList(
+                conditions = state.conditions,
+                onEdit = { editingCondition = it },
+                onRemove = callbacks.onRemoveCondition,
+            )
+            OutlinedButton(onClick = { editingCondition = NEW_CONDITION }) {
+                Icon(Icons.Filled.Add, contentDescription = null)
+                Spacer(Modifier.size(8.dp))
+                Text("Add condition")
             }
 
             HorizontalDivider()
@@ -320,7 +371,7 @@ fun AppAutomationEditorScreen(
                 }
             }
 
-            PermissionNotes(triggerKind = state.triggerKind, permissions = permissions, callbacks = callbacks)
+            PermissionNotes(state = state, permissions = permissions, callbacks = callbacks)
 
             state.missing?.let { missing ->
                 Text(
@@ -366,9 +417,10 @@ private fun TriggerKindPicker(
 ) {
     val options =
         listOf(
-            TriggerKind.LOCATION to "Location",
+            TriggerKind.LOCATION to "Place",
             TriggerKind.SUN to "Sun",
             TriggerKind.WIFI to "Wi-Fi",
+            TriggerKind.TIME to "Time",
         )
     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
         options.forEachIndexed { index, (kind, label) ->
@@ -410,7 +462,6 @@ private fun LocationTriggerFields(
         hint = "Set this while you're at home: it's the middle of the circle.",
         onUseCurrentLocation = callbacks.onUseCurrentLocation,
     )
-    val index = RADIUS_STEPS.indexOfFirst { it >= state.radiusMeters }.takeIf { it >= 0 } ?: RADIUS_STEPS.lastIndex
     Text(
         if (state.locationTransition == LocationTransition.ARRIVE) {
             "Within ${AppAutomationText.distance(state.radiusMeters)} of that place"
@@ -419,12 +470,7 @@ private fun LocationTriggerFields(
         },
         style = MaterialTheme.typography.bodyMedium,
     )
-    Slider(
-        value = index.toFloat(),
-        onValueChange = { callbacks.onRadiusChange(RADIUS_STEPS[it.roundToInt()]) },
-        valueRange = 0f..RADIUS_STEPS.lastIndex.toFloat(),
-        steps = RADIUS_STEPS.size - 2,
-    )
+    RadiusSlider(meters = state.radiusMeters, onChange = callbacks.onRadiusChange)
     Text(
         "Android places the phone to within about 100 m, so a bigger circle fires more reliably.",
         style = MaterialTheme.typography.bodySmall,
@@ -455,13 +501,31 @@ private fun SunTriggerFields(
         hint = "Sunrise and sunset depend on where the house is.",
         onUseCurrentLocation = callbacks.onUseCurrentLocation,
     )
-    state.nextSunEventMillis?.let { next ->
-        Text(
-            "Next: ${NEXT_TIME_FORMAT.format(Instant.ofEpochMilli(next).atZone(ZoneId.systemDefault()))}",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.tertiary,
-        )
-    }
+    NextTime(state.nextTriggerMillis)
+}
+
+@Composable
+private fun TimeTriggerFields(
+    state: AppAutomationEditorUiState,
+    callbacks: AppAutomationEditorCallbacks,
+) {
+    TimeField(label = "At", time = state.triggerTime, onPick = callbacks.onTriggerTimeChange)
+    DayPicker(days = state.triggerDays, onToggle = callbacks.onTriggerDayToggle)
+    Text(
+        AppAutomationText.trigger(AppTrigger.Time(state.triggerTime, state.triggerDays)),
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    NextTime(state.nextTriggerMillis)
+}
+
+@Composable
+private fun NextTime(millis: Long?) {
+    millis ?: return
+    Text(
+        "Next: ${NEXT_TIME_FORMAT.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))}",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.tertiary,
+    )
 }
 
 @Composable
@@ -499,7 +563,7 @@ private fun WifiTriggerFields(
 }
 
 @Composable
-private fun PlaceRow(
+internal fun PlaceRow(
     place: GeoPoint?,
     isLocating: Boolean,
     hint: String,
@@ -521,6 +585,46 @@ private fun PlaceRow(
             }
             Spacer(Modifier.size(8.dp))
             Text(if (place == null) "Use my current location" else "Update to my current location")
+        }
+    }
+}
+
+@Composable
+private fun ConditionList(
+    conditions: List<AppCondition>,
+    onEdit: (Int) -> Unit,
+    onRemove: (Int) -> Unit,
+) {
+    Text(
+        if (conditions.isEmpty()) {
+            "Optional. Add things that must be true for it to run, like “it's dark” or “the garage door is closed”."
+        } else {
+            "All of these must be true when it's set off, or it does nothing. Run now (▶) skips them."
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (conditions.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        conditions.forEachIndexed { index, condition ->
+            Card(onClick = { onEdit(index) }, shape = RoundedCornerShape(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(iconForCondition(condition), contentDescription = null)
+                    Spacer(Modifier.size(12.dp))
+                    Text(
+                        if (index == 0) AppAutomationText.condition(condition) else "and " + AppAutomationText.clause(condition),
+                        modifier = Modifier.weight(1f),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    IconButton(onClick = { onRemove(index) }) {
+                        Icon(Icons.Filled.Close, contentDescription = "Remove")
+                    }
+                }
+            }
         }
     }
 }
@@ -564,21 +668,24 @@ private fun ActionList(
 
 @Composable
 private fun PermissionNotes(
-    triggerKind: TriggerKind,
+    state: AppAutomationEditorUiState,
     permissions: AppAutomationPermissions,
     callbacks: AppAutomationEditorCallbacks,
 ) {
-    val needsWhereabouts = triggerKind == TriggerKind.LOCATION || triggerKind == TriggerKind.WIFI
+    val triggerKind = state.triggerKind
+    val wifiNeeded = triggerKind == TriggerKind.WIFI || state.conditions.any { it is AppCondition.Wifi }
+    val placeNeeded = triggerKind == TriggerKind.LOCATION || state.conditions.any { it is AppCondition.Location }
+    val needsWhereabouts = wifiNeeded || placeNeeded
     val notes =
         buildList {
             if (needsWhereabouts && !permissions.location) {
                 add(
                     PermissionNote(
                         "Location access",
-                        if (triggerKind == TriggerKind.WIFI) {
-                            "Android only tells apps the Wi-Fi network's name if they have location access."
+                        if (placeNeeded) {
+                            "Needed to tell where the phone is."
                         } else {
-                            "Needed to notice the phone arriving or leaving."
+                            "Android only tells apps the Wi-Fi network's name if they have location access."
                         },
                         callbacks.onAllowLocation,
                     ),
@@ -592,7 +699,7 @@ private fun PermissionNotes(
                     ),
                 )
             }
-            if (triggerKind == TriggerKind.SUN && !permissions.exactAlarms) {
+            if ((triggerKind == TriggerKind.SUN || triggerKind == TriggerKind.TIME) && !permissions.exactAlarms) {
                 add(
                     PermissionNote(
                         "Alarms & reminders",
@@ -636,6 +743,7 @@ private data class PermissionNote(
 )
 
 /** Radius choices, finer where it matters (a house and its street) and coarser beyond. */
-private val RADIUS_STEPS = listOf(100, 150, 200, 300, 500, 750, 1_000, 1_500, 2_000, 3_000, 5_000)
-private const val SUN_OFFSET_STEP = 5
+internal val RADIUS_STEPS = listOf(100, 150, 200, 300, 500, 750, 1_000, 1_500, 2_000, 3_000, 5_000)
+internal const val SUN_OFFSET_STEP = 5
+private const val NEW_CONDITION = -1
 private val NEXT_TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm")

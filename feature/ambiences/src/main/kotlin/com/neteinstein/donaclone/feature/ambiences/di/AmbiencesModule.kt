@@ -26,7 +26,7 @@ val ambiencesModule =
                 getCurrentSession = get(),
                 getCurrentLocation = get(),
                 getCurrentWifiSsid = get(),
-                getNextSunEvent = get(),
+                getNextTriggerTime = get(),
             )
         }
     }
