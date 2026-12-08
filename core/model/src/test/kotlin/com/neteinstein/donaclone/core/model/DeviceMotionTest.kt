@@ -46,18 +46,76 @@ class DeviceMotionTest {
     fun `a reported position settles a motion awaiting it unless it's the starting one`() {
         val motion = shutterMotion(blind.copy(processDurationSeconds = null), toPercentage = 100, nowMillis = 0)
 
-        assertTrue(motion.isSettledBy(100))
-        assertTrue(motion.isSettledBy(65))
-        assertFalse(motion.isSettledBy(20))
+        assertTrue(motion.isSettledBy(100, atMillis = 10_000))
+        assertTrue(motion.isSettledBy(65, atMillis = 10_000))
+        assertFalse(motion.isSettledBy(20, atMillis = 10_000))
     }
 
     @Test
-    fun `a timed shutter tracks its position and isn't settled by reports`() {
+    fun `a timed shutter tracks its position, and the hub's report still ends it before its estimate`() {
         val motion = shutterMotion(blind, toPercentage = 100, nowMillis = 0)
 
         assertTrue(motion.tracksPosition)
         assertFalse(motion.awaitsPositionReport)
-        assertFalse(motion.isSettledBy(100))
+        assertTrue(motion.isSettledBy(100, atMillis = 10_000))
+        assertFalse(motion.isSettledBy(20, atMillis = 10_000))
+    }
+
+    @Test
+    fun `the target reported sooner than a blind could get there is the hub echoing the command`() {
+        val motion = shutterMotion(blind, toPercentage = 100, nowMillis = 0)
+
+        assertFalse(motion.isSettledBy(100, atMillis = 200))
+        // Somewhere else, even at once, is a stop (a wall switch, an obstacle).
+        assertTrue(motion.isSettledBy(40, atMillis = 200))
+    }
+
+    @Test
+    fun `a motion without positions isn't settled by a reported position`() {
+        val garage = DeviceMotion(direction = MotionDirection.OPENING, startedAtMillis = 0, durationMillis = 1_000, durationKnown = false)
+
+        assertFalse(garage.isSettledBy(100, atMillis = 10_000))
+    }
+
+    @Test
+    fun `a processDuration no real blind could have counts as unknown`() {
+        // Read as seconds, 2,000 would be over half an hour for one full travel.
+        val motion = shutterMotion(blind.copy(processDurationSeconds = 2_000), toPercentage = 100, nowMillis = 0)
+
+        assertFalse(motion.durationKnown)
+        assertTrue(motion.awaitsPositionReport)
+        assertEquals(FALLBACK_TRAVEL_MILLIS * 80 / 100, motion.durationMillis)
+    }
+
+    @Test
+    fun `a travel time measured on an earlier move wins over processDuration`() {
+        val motion = shutterMotion(blind, toPercentage = 100, nowMillis = 0, learnedFullTravelMillis = 15_000)
+
+        assertTrue(motion.durationKnown)
+        assertEquals(12_000L, motion.durationMillis) // 80% of 15 s, not of the hub's 30 s
+    }
+
+    @Test
+    fun `an implausible measured travel time is ignored`() {
+        val motion = shutterMotion(blind, toPercentage = 100, nowMillis = 0, learnedFullTravelMillis = 500)
+
+        assertEquals(24_000L, motion.durationMillis) // back to 80% of the hub's 30 s
+    }
+
+    @Test
+    fun `arriving times a full travel from the distance covered`() {
+        val motion = shutterMotion(blind, toPercentage = 100, nowMillis = 1_000)
+
+        // 20% -> 100% in 16 s is 20 s for 0 -> 100%.
+        assertEquals(20_000L, motion.measuredFullTravelMillisAt(17_000))
+    }
+
+    @Test
+    fun `a short hop or an implausible time teaches nothing`() {
+        assertNull(shutterMotion(blind, toPercentage = 30, nowMillis = 0).measuredFullTravelMillisAt(3_000))
+        // Arriving the moment it was sent: the hub echoing the target, not the blind arriving.
+        assertNull(shutterMotion(blind, toPercentage = 100, nowMillis = 0).measuredFullTravelMillisAt(200))
+        assertNull(shutterMotion(blind, toPercentage = 100, nowMillis = 0).measuredFullTravelMillisAt(600_000))
     }
 
     @Test

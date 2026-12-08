@@ -36,6 +36,17 @@ class DeviceMotionUseCasesTest {
         override fun end(key: Int) {
             motions.value -= key
         }
+
+        val fullTravelMillis = mutableMapOf<Int, Long>()
+
+        override fun learnedFullTravelMillis(key: Int): Long? = fullTravelMillis[key]
+
+        override fun learnFullTravel(
+            key: Int,
+            millis: Long,
+        ) {
+            fullTravelMillis[key] = millis
+        }
     }
 
     private val repository = InMemoryMotions()
@@ -89,18 +100,58 @@ class DeviceMotionUseCasesTest {
         }
 
     @Test
-    fun `the hub reporting a position settles an untimed shutter but not a timed one`() =
+    fun `the hub reporting where a shutter stopped ends its motion, timed or not`() =
         runTest {
             val start = StartShutterMotionUseCase(repository, clock())
             start(untimedBlind, 100)
             start(timedBlind, 100)
-            val settle = SettleShutterMotionUseCase(repository)
+            val settle = SettleShutterMotionUseCase(repository, clock())
 
             settle(DeviceUpdate.Percentage(deviceId = 2, percentage = 0)) // still where it started
-            settle(DeviceUpdate.Percentage(deviceId = 1, percentage = 100))
+            settle(DeviceUpdate.Percentage(deviceId = 1, percentage = 0))
+            settle(DeviceUpdate.Percentage(deviceId = 2, percentage = 100)) // at once: the hub echoing the command
             assertEquals(setOf(1, 2), repository.motions.value.keys)
 
+            advanceTimeBy(10_000)
             settle(DeviceUpdate.Percentage(deviceId = 2, percentage = 100))
-            assertEquals(setOf(1), repository.motions.value.keys)
+            settle(DeviceUpdate.Percentage(deviceId = 1, percentage = 60)) // stopped short, by a wall switch say
+            assertTrue(repository.motions.value.isEmpty())
+        }
+
+    @Test
+    fun `arriving teaches the shutter's real speed, which times its next move`() =
+        runTest {
+            val start = StartShutterMotionUseCase(repository, clock())
+            start(timedBlind, 100) // the hub says 20 s
+            advanceTimeBy(8_000)
+
+            SettleShutterMotionUseCase(repository, clock())(DeviceUpdate.Percentage(deviceId = 1, percentage = 100))
+            assertEquals(8_000L, repository.learnedFullTravelMillis(1))
+
+            start(timedBlind.copy(percentage = 100), 50)
+            assertEquals(4_000L, repository.motions.value.getValue(1).durationMillis)
+        }
+
+    @Test
+    fun `stopping short of the target teaches nothing about the speed`() =
+        runTest {
+            StartShutterMotionUseCase(repository, clock())(timedBlind, 100)
+            advanceTimeBy(8_000)
+
+            SettleShutterMotionUseCase(repository, clock())(DeviceUpdate.Percentage(deviceId = 1, percentage = 60))
+
+            assertNull(repository.learnedFullTravelMillis(1))
+        }
+
+    @Test
+    fun `a report after the estimate ran out still ends the motion and teaches the longer time`() =
+        runTest {
+            StartShutterMotionUseCase(repository, clock())(timedBlind, 100) // estimated 20 s
+            advanceTimeBy(30_000)
+
+            SettleShutterMotionUseCase(repository, clock())(DeviceUpdate.Percentage(deviceId = 1, percentage = 100))
+
+            assertTrue(repository.motions.value.isEmpty())
+            assertEquals(30_000L, repository.learnedFullTravelMillis(1))
         }
 }

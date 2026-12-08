@@ -123,7 +123,7 @@ class DevicesViewModelTest {
             EndDeviceMotionUseCase(motions),
             StartShutterMotionUseCase(motions, clock),
             StopShutterMotionUseCase(motions, clock),
-            SettleShutterMotionUseCase(motions),
+            SettleShutterMotionUseCase(motions, clock),
             clock,
             checkFarFromHouse,
             confirmFarFromHouse,
@@ -294,6 +294,30 @@ class DevicesViewModelTest {
 
             dispatcher.scheduler.advanceTimeBy(12_001)
             assertTrue(viewModel.uiState.value.motions.isEmpty())
+        }
+
+    @Test
+    fun `a blind that arrives long before its processDuration says stops showing travel, and its next move goes at the real speed`() =
+        runTest(dispatcher) {
+            // The hub claims 100 s for a full travel; the blind really takes 20.
+            val slowOnPaper = timedShutter.copy(percentage = 100, processDurationSeconds = 100)
+            coEvery { getDevices() } returns DonaResult.Success(listOf(slowOnPaper))
+            coEvery { sendCommand(any()) } returns DonaResult.Success(Unit)
+            val viewModel = createViewModel()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            viewModel.onShutterTap(viewModel.shutter(2))
+            dispatcher.scheduler.advanceTimeBy(20_000)
+            updates.emit(DeviceUpdate.Percentage(deviceId = 2, percentage = 0))
+            dispatcher.scheduler.runCurrent()
+
+            assertTrue(viewModel.uiState.value.motions.isEmpty())
+            assertEquals(0, viewModel.shutter(2).percentage)
+
+            viewModel.onShutterTap(viewModel.shutter(2))
+            dispatcher.scheduler.runCurrent()
+
+            assertEquals(20_000L, viewModel.uiState.value.motions.getValue(2).durationMillis)
         }
 
     @Test

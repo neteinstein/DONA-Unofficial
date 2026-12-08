@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.util.concurrent.ConcurrentHashMap
 
 class DeviceMotionRepositoryImpl : DeviceMotionRepository {
     private val motions = MutableStateFlow<Map<Int, DeviceMotion>>(emptyMap())
@@ -18,4 +19,15 @@ class DeviceMotionRepositoryImpl : DeviceMotionRepository {
     ) = motions.update { it + (key to motion) }
 
     override fun end(key: Int) = motions.update { it - key }
+
+    private val fullTravelMillis = ConcurrentHashMap<Int, Long>()
+
+    override fun learnedFullTravelMillis(key: Int): Long? = fullTravelMillis[key]
+
+    override fun learnFullTravel(
+        key: Int,
+        millis: Long,
+    ) {
+        fullTravelMillis[key] = millis
+    }
 }

@@ -58,30 +58,6 @@ fun rememberTimedProgress(
     return progress
 }
 
-/**
- * Where a repeating cycle of [periodMillis] is at, 0..1, counted from [startedAtMillis]: the phase
- * of a "busy, no idea how long" loop. Read from the clock each frame like [rememberTimedProgress],
- * so it keeps moving with system animations off.
- */
-@Composable
-fun rememberLoopPhase(
-    startedAtMillis: Long,
-    periodMillis: Long,
-): State<Float> {
-    val phase = remember(startedAtMillis, periodMillis) { mutableFloatStateOf(loopFraction(startedAtMillis, periodMillis)) }
-    LaunchedEffect(phase) {
-        while (true) {
-            withFrameMillis { phase.floatValue = loopFraction(startedAtMillis, periodMillis) }
-        }
-    }
-    return phase
-}
-
-private fun loopFraction(
-    startedAtMillis: Long,
-    periodMillis: Long,
-): Float = Math.floorMod(System.currentTimeMillis() - startedAtMillis, periodMillis).toFloat() / periodMillis
-
 private fun timedFraction(
     startedAtMillis: Long,
     durationMillis: Long,

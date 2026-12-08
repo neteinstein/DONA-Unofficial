@@ -58,7 +58,8 @@ class EndDeviceMotionUseCase(
     operator fun invoke(key: Int) = repository.end(key)
 }
 
-/** Shows [shutter] travelling from where it is to [toPercentage], starting now. A trip to where it
+/** Shows [shutter] travelling from where it is to [toPercentage], starting now, timed by how long
+ * it took last time if that's been measured (see [SettleShutterMotionUseCase]). A trip to where it
  * already is shows nothing (and ends any earlier motion). */
 class StartShutterMotionUseCase(
     private val repository: DeviceMotionRepository,
@@ -68,7 +69,7 @@ class StartShutterMotionUseCase(
         shutter: Device.Shutter,
         toPercentage: Int,
     ) {
-        val motion = shutterMotion(shutter, toPercentage, clock.nowMillis())
+        val motion = shutterMotion(shutter, toPercentage, clock.nowMillis(), repository.learnedFullTravelMillis(shutter.id))
         if (motion.durationMillis > 0) repository.start(shutter.id, motion) else repository.end(shutter.id)
     }
 }
@@ -98,14 +99,25 @@ class StopShutterMotionUseCase(
     }
 }
 
-/** Ends a shutter's motion that was waiting for the hub to report its position
- * ([DeviceMotion.awaitsPositionReport]) once [update] does. */
+/**
+ * Ends a shutter's motion once the hub reports where it stopped ([DeviceMotion.isSettledBy]),
+ * whatever the travel-time estimate said. A report that it got where it was sent also times the
+ * trip: how long a full travel takes is learned from it ([DeviceMotion.measuredFullTravelMillisAt])
+ * and times the shutter's next move. That includes a motion whose estimate ran out first, since
+ * the store keeps entries until replaced.
+ */
 class SettleShutterMotionUseCase(
     private val repository: DeviceMotionRepository,
+    private val clock: Clock,
 ) {
     operator fun invoke(update: DeviceUpdate) {
         if (update !is DeviceUpdate.Percentage) return
         val motion = repository.observeMotions().value[update.deviceId] ?: return
-        if (motion.isSettledBy(update.percentage)) repository.end(update.deviceId)
+        val now = clock.nowMillis()
+        if (!motion.isSettledBy(update.percentage, now)) return
+        repository.end(update.deviceId)
+        if (update.percentage == motion.toPercentage) {
+            motion.measuredFullTravelMillisAt(now)?.let { repository.learnFullTravel(update.deviceId, it) }
+        }
     }
 }

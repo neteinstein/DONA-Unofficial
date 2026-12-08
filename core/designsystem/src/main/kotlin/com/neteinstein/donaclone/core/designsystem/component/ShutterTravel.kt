@@ -32,30 +32,21 @@ data class TrackSpan(
 
 /**
  * The part of a horizontal track a travelling shutter covers right now, as a lambda to read at
- * draw time so it redraws every frame without recomposing. Null for a [motion] with no positions
- * (a garage door).
- * - When the travel time is known ([DeviceMotion.tracksPosition]) it's the open part of the blind,
- *   from the start edge to the estimated position, sweeping from where it started to where it's
- *   headed over that time.
- * - Otherwise there's no telling where it is, so it claims no position: a band keeps sliding across
- *   the track the way the blind is heading (toward the end edge when opening, back when closing)
- *   until the hub reports where it got to.
+ * draw time so it redraws every frame without recomposing: the open part of the blind, from the
+ * start edge to its estimated position, filling as it opens and emptying as it closes, as on the
+ * project website. Null for a [motion] with no positions (a garage door).
+ *
+ * It sweeps from where the shutter started to where it's headed over the motion's travel time.
+ * Without one from the device ([DeviceMotion.durationKnown]) that's a typical blind's, and the fill
+ * then waits at the target until the hub reports the shutter stopped, which ends the motion
+ * wherever the fill is.
  */
 @Composable
 fun rememberShutterTravelSpan(motion: DeviceMotion): (() -> TrackSpan)? {
     val from = motion.fromPercentage ?: return null
     val to = motion.toPercentage ?: return null
-    if (motion.tracksPosition) {
-        val progress = rememberTimedProgress(motion.startedAtMillis, motion.durationMillis)
-        return { TrackSpan(0f, ((from + (to - from) * progress.value) / 100f).coerceIn(0f, 1f)) }
-    }
-    val phase = rememberLoopPhase(motion.startedAtMillis, TRAVEL_BAND_PERIOD_MILLIS)
-    val closing = motion.direction == MotionDirection.CLOSING
-    return {
-        val lead = phase.value * (1f + TRAVEL_BAND_WIDTH)
-        val span = TrackSpan((lead - TRAVEL_BAND_WIDTH).coerceAtLeast(0f), lead.coerceAtMost(1f))
-        if (closing) TrackSpan(1f - span.end, 1f - span.start) else span
-    }
+    val progress = rememberTimedProgress(motion.startedAtMillis, motion.durationMillis)
+    return { TrackSpan(0f, ((from + (to - from) * progress.value) / 100f).coerceIn(0f, 1f)) }
 }
 
 /** [span] of this draw area, flipped so the start edge is on the right in an RTL layout. */
@@ -76,9 +67,9 @@ fun MotionDirection.travelLabel(): String =
 
 /**
  * Stands in for a shutter's [PercentageSlider] while it travels, at the same size: a bar showing
- * where it's estimated to be, with that percentage beside it, or, without a travel time to estimate
- * by, a band sliding the way it's going and no percentage. See [rememberShutterTravelSpan]. Draws
- * nothing for a [motion] with no positions.
+ * where it's estimated to be (see [rememberShutterTravelSpan]), with that percentage beside it when
+ * the travel time came from the device ([DeviceMotion.tracksPosition]). Draws nothing for a
+ * [motion] with no positions.
  */
 @Composable
 fun ShutterTravelBar(
@@ -109,9 +100,3 @@ fun ShutterTravelBar(
         )
     }
 }
-
-/** How much of the track the band of an unknown-length travel covers. */
-private const val TRAVEL_BAND_WIDTH = 0.4f
-
-/** How long the band takes to cross the track once. */
-private const val TRAVEL_BAND_PERIOD_MILLIS = 1_600L
