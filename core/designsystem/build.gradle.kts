@@ -40,5 +40,7 @@ dependencies {
 
     implementation(libs.coil.compose)
 
+    testImplementation(libs.junit)
+
     androidTestImplementation(platform(libs.androidx.compose.bom))
 }

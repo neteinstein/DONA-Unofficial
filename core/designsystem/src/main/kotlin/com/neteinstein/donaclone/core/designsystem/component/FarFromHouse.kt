@@ -16,15 +16,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.neteinstein.donaclone.core.model.FarFromHouse
-import java.util.Locale
 
 /** "80 m", "1 km", "2.5 km", "12 km": a distance as it's said, not measured. */
-fun formatDistance(meters: Int): String =
-    when {
-        meters < 1_000 -> "$meters m"
-        meters % 1_000 == 0 || meters >= 10_000 -> "${(meters + 500) / 1_000} km"
-        else -> "%.1f km".format(Locale.ROOT, meters / 1_000.0)
-    }
+fun formatDistance(meters: Int): String {
+    if (meters < 1_000) return "$meters m"
+    if (meters >= 10_000) return "${(meters + 500) / 1_000} km"
+    val tenths = (meters + 50) / 100
+    return if (tenths % 10 == 0) "${tenths / 10} km" else "${tenths / 10}.${tenths % 10} km"
+}
 
 /**
  * Asks before sending [target] (what was tapped: a device or a scene's name) while the phone is
