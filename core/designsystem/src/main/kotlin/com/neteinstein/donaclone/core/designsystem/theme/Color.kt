@@ -43,6 +43,13 @@ val DonaGreenLightOnSecondary = Color(0xFFFFFFFF)
 val DonaGreenLightSecondaryContainer = Color(0xFFD0E8D8)
 val DonaGreenLightOnSecondaryContainer = Color(0xFF0B1F15)
 
+// A lit lamp on a device tile: warm-white bulb with a yellow halo on the dark green fill (the
+// website's colours), amber with a softer halo on the light theme's pale green.
+val DonaLampLit = Color(0xFFFFF3C4)
+val DonaLampGlow = Color(0x99FFE996)
+val DonaLampLitOnLight = Color(0xFF8C5D00)
+val DonaLampGlowOnLight = Color(0x66FFC94D)
+
 val DonaRed40 = Color(0xFFBA1A1A)
 val DonaRed80 = Color(0xFFFFB4AB)
 val DonaRed90 = Color(0xFFFFDAD6)
