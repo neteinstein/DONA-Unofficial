@@ -15,3 +15,15 @@ class SetThemeModeUseCase(
 ) {
     suspend operator fun invoke(mode: ThemeMode) = repository.setThemeMode(mode)
 }
+
+class ObserveUseWallpaperColorsUseCase(
+    private val repository: ThemeRepository,
+) {
+    operator fun invoke(): Flow<Boolean> = repository.observeUseWallpaperColors()
+}
+
+class SetUseWallpaperColorsUseCase(
+    private val repository: ThemeRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean) = repository.setUseWallpaperColors(enabled)
+}

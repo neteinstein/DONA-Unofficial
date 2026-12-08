@@ -46,6 +46,7 @@ import com.neteinstein.donaclone.core.domain.usecase.ObserveRoomOrderUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveRoomsExpandedByDefaultUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveSessionStateUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveThemeModeUseCase
+import com.neteinstein.donaclone.core.domain.usecase.ObserveUseWallpaperColorsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.OpenInstallPermissionSettingsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.RetryConnectionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.RunAppAutomationUseCase
@@ -63,6 +64,7 @@ import com.neteinstein.donaclone.core.domain.usecase.SetRoomOrderUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetRoomsExpandedByDefaultUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetShutterInvertedUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetThemeModeUseCase
+import com.neteinstein.donaclone.core.domain.usecase.SetUseWallpaperColorsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SettleShutterMotionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.StartDeviceMotionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.StartShutterMotionUseCase
@@ -134,6 +136,8 @@ val useCaseModule =
 
         factoryOf(::ObserveThemeModeUseCase)
         factoryOf(::SetThemeModeUseCase)
+        factoryOf(::ObserveUseWallpaperColorsUseCase)
+        factoryOf(::SetUseWallpaperColorsUseCase)
         factoryOf(::ObserveBiometricEnabledUseCase)
         factoryOf(::SetBiometricEnabledUseCase)
         factoryOf(::ObserveConnectivityUseCase)

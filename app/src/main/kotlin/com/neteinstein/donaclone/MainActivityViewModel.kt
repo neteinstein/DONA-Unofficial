@@ -7,6 +7,7 @@ import com.neteinstein.donaclone.core.domain.usecase.ObserveConnectivityUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveDpuUnreachableUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveSessionStateUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveThemeModeUseCase
+import com.neteinstein.donaclone.core.domain.usecase.ObserveUseWallpaperColorsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.RetryConnectionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetAppForegroundUseCase
 import com.neteinstein.donaclone.core.model.SessionStatus
@@ -20,6 +21,7 @@ import kotlinx.coroutines.launch
 
 data class MainActivityUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val useWallpaperColors: Boolean = false,
     val biometricEnabled: Boolean = false,
     val isLocked: Boolean = false,
     val showConnectivityBanner: Boolean = false,
@@ -39,6 +41,7 @@ class MainActivityViewModel(
     observeSessionState: ObserveSessionStateUseCase,
     private val retryConnection: RetryConnectionUseCase,
     private val setAppForeground: SetAppForegroundUseCase,
+    observeUseWallpaperColors: ObserveUseWallpaperColorsUseCase,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(MainActivityUiState())
     val uiState: StateFlow<MainActivityUiState> = _uiState.asStateFlow()
@@ -46,6 +49,9 @@ class MainActivityViewModel(
     init {
         viewModelScope.launch {
             observeThemeMode().collect { mode -> _uiState.update { it.copy(themeMode = mode) } }
+        }
+        viewModelScope.launch {
+            observeUseWallpaperColors().collect { enabled -> _uiState.update { it.copy(useWallpaperColors = enabled) } }
         }
         viewModelScope.launch {
             observeBiometricEnabled().collect { enabled ->

@@ -13,11 +13,13 @@ import com.neteinstein.donaclone.core.domain.usecase.ObserveActionConfirmationEn
 import com.neteinstein.donaclone.core.domain.usecase.ObserveBiometricEnabledUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveDebugModeUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveThemeModeUseCase
+import com.neteinstein.donaclone.core.domain.usecase.ObserveUseWallpaperColorsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.OpenInstallPermissionSettingsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetActionConfirmationEnabledUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetBiometricEnabledUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetDebugModeUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetThemeModeUseCase
+import com.neteinstein.donaclone.core.domain.usecase.SetUseWallpaperColorsUseCase
 import com.neteinstein.donaclone.core.model.AppUpdate
 import com.neteinstein.donaclone.core.model.AuthSession
 import com.neteinstein.donaclone.core.model.ThemeMode
@@ -61,6 +63,8 @@ class SettingsViewModelTest {
     private val setDebugModeEnabled = mockk<SetDebugModeUseCase>()
     private val observeActionConfirmationEnabled = mockk<ObserveActionConfirmationEnabledUseCase>()
     private val setActionConfirmationEnabled = mockk<SetActionConfirmationEnabledUseCase>()
+    private val observeUseWallpaperColors = mockk<ObserveUseWallpaperColorsUseCase>()
+    private val setUseWallpaperColors = mockk<SetUseWallpaperColorsUseCase>()
 
     @Before
     fun setUp() {
@@ -69,6 +73,7 @@ class SettingsViewModelTest {
         every { observeBiometricEnabled() } returns flowOf(false)
         every { observeDebugModeEnabled() } returns flowOf(false)
         every { observeActionConfirmationEnabled() } returns flowOf(true)
+        every { observeUseWallpaperColors() } returns flowOf(false)
     }
 
     @After
@@ -93,6 +98,8 @@ class SettingsViewModelTest {
             setDebugModeEnabled,
             observeActionConfirmationEnabled,
             setActionConfirmationEnabled,
+            observeUseWallpaperColors,
+            setUseWallpaperColors,
         )
 
     @Test
@@ -263,4 +270,21 @@ class SettingsViewModelTest {
 
         verify { openInstallPermissionSettings() }
     }
+
+    @Test
+    fun `the wallpaper colors switch is reflected and saved`() =
+        runTest(dispatcher) {
+            every { getCurrentSession() } returns null
+            every { observeUseWallpaperColors() } returns flowOf(true)
+            coEvery { setUseWallpaperColors(false) } just Runs
+            val viewModel = createViewModel()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            assertEquals(true, viewModel.uiState.value.useWallpaperColors)
+
+            viewModel.onUseWallpaperColorsChanged(false)
+            dispatcher.scheduler.advanceUntilIdle()
+
+            coVerify { setUseWallpaperColors(false) }
+        }
 }

@@ -7,14 +7,16 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
@@ -33,12 +35,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
 /**
- * A tappable, pill-shaped scene tile; while [isPlaying] the icon pulses, the card tints toward
+ * A tappable scene card (rounded icon square, name, "Tap to run", round play button); while [isPlaying] the icon pulses, the card tints toward
  * primary and a trailing [InterruptibleProgress] ring around a Stop glyph shows the run is in
  * progress and that a tap stops it. A long press (e.g. to open the scene's details for editing)
  * is optional via [onLongClick].
@@ -64,14 +68,18 @@ fun SceneCard(
             if (isPlaying) {
                 MaterialTheme.colorScheme.primaryContainer
             } else {
-                MaterialTheme.colorScheme.surfaceVariant
+                MaterialTheme.colorScheme.surfaceContainer
             },
         label = "scene-card-color",
     )
     // Paired with the target container, not read off the animated one: contentColorFor() only
     // recognizes exact scheme colors, and the in-between frames of the fade are neither.
     val contentColor =
-        if (isPlaying) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+        if (isPlaying) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+    // The icon's rounded square and the trailing play button sit on a step-up surface when idle,
+    // and on a faint wash of the content color while the scene runs.
+    val chipColor =
+        if (isPlaying) contentColor.copy(alpha = CHIP_PLAYING_ALPHA) else MaterialTheme.colorScheme.surfaceContainerHigh
 
     val transition = rememberInfiniteTransition(label = "scene-icon-pulse")
     val iconScale by transition.animateFloat(
@@ -88,51 +96,58 @@ fun SceneCard(
         modifier =
             modifier
                 .fillMaxWidth()
-                .height(72.dp)
+                .heightIn(min = 68.dp)
                 .combinedClickable(
                     onClickLabel = if (isPlaying) "Stop" else "Run",
                     onClick = onClick,
                     onLongClick = onLongClick,
                 ),
-        shape = RoundedCornerShape(percent = 50),
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = containerColor, contentColor = contentColor),
     ) {
         Row(
             modifier =
                 Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                // The accent reads on the idle surfaceVariant, but not on primaryContainer in every
-                // palette (a monochrome one makes both near-white in dark theme).
-                tint = if (isPlaying) contentColor else MaterialTheme.colorScheme.primary,
+            Box(
                 modifier =
                     Modifier
-                        .size(32.dp)
-                        .scale(if (isPlaying) iconScale else 1f),
-            )
+                        .size(40.dp)
+                        .background(chipColor, RoundedCornerShape(14.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    // The accent reads on the idle surface, but not on primaryContainer in every
+                    // palette (a monochrome one makes both near-white in dark theme).
+                    tint = if (isPlaying) contentColor else MaterialTheme.colorScheme.primary,
+                    modifier =
+                        Modifier
+                            .size(22.dp)
+                            .scale(if (isPlaying) iconScale else 1f),
+                )
+            }
             Column(
                 modifier =
                     Modifier
-                        .padding(start = 16.dp)
+                        .padding(horizontal = 12.dp)
                         .weight(1f),
             ) {
                 Text(
                     text = name,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (isPlaying) {
-                    Text(
-                        text = runningLabel(timedRunStart, timedRunDuration),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
+                Text(
+                    text = if (isPlaying) runningLabel(timedRunStart, timedRunDuration) else "Tap to run",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                    color = if (isPlaying) contentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             if (isPlaying) {
                 InterruptibleProgress(
@@ -142,11 +157,20 @@ fun SceneCard(
                     color = contentColor,
                 )
             } else {
-                Icon(
-                    imageVector = Icons.Filled.PlayArrow,
-                    contentDescription = "Run",
-                    tint = contentColor,
-                )
+                Box(
+                    modifier =
+                        Modifier
+                            .size(34.dp)
+                            .background(chipColor, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = "Run",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
     }
@@ -189,3 +213,4 @@ private fun formatSeconds(totalSeconds: Long): String {
 }
 
 private const val SECOND_MILLIS = 1000L
+private const val CHIP_PLAYING_ALPHA = 0.12f

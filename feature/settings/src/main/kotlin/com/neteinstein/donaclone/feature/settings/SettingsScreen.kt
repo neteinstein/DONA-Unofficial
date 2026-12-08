@@ -1,5 +1,6 @@
 package com.neteinstein.donaclone.feature.settings
 
+import android.os.Build
 import androidx.biometric.BiometricManager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -74,6 +75,7 @@ fun SettingsRoute(
         onOpenShutterFixer = onOpenShutterFixer,
         onLogout = viewModel::logout,
         onThemeModeSelected = viewModel::onThemeModeSelected,
+        onUseWallpaperColorsChanged = viewModel::onUseWallpaperColorsChanged,
         onBiometricEnabledChanged = viewModel::onBiometricEnabledChanged,
         onUpdateClicked = viewModel::onUpdateClicked,
         onEnableSideloadingClicked = viewModel::onEnableSideloadingClicked,
@@ -92,6 +94,7 @@ fun SettingsScreen(
     onOpenShutterFixer: () -> Unit,
     onLogout: () -> Unit,
     onThemeModeSelected: (ThemeMode) -> Unit,
+    onUseWallpaperColorsChanged: (Boolean) -> Unit,
     onBiometricEnabledChanged: (Boolean) -> Unit,
     onUpdateClicked: () -> Unit = {},
     onEnableSideloadingClicked: () -> Unit = {},
@@ -150,6 +153,16 @@ fun SettingsScreen(
                         Text(mode.name.lowercase().replaceFirstChar { it.uppercase() })
                     }
                 }
+            }
+            // Wallpaper-derived color only exists from Android 12.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                ListItem(
+                    headlineContent = { Text("Wallpaper colors") },
+                    supportingContent = { Text("Match your phone's style instead of the app's green") },
+                    trailingContent = {
+                        Switch(checked = uiState.useWallpaperColors, onCheckedChange = onUseWallpaperColorsChanged)
+                    },
+                )
             }
 
             SectionHeader("Safety")

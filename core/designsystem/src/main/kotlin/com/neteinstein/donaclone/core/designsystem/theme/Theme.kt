@@ -12,53 +12,76 @@ import androidx.compose.ui.platform.LocalContext
 
 private val DonaLightColorScheme =
     lightColorScheme(
-        primary = DonaTeal40,
-        onPrimary = DonaNeutral99,
-        primaryContainer = DonaTeal90,
-        onPrimaryContainer = DonaTeal10,
-        secondary = DonaAmber40,
-        onSecondary = DonaNeutral99,
-        secondaryContainer = DonaAmber90,
-        onSecondaryContainer = DonaTeal10,
+        primary = DonaGreenLightPrimary,
+        onPrimary = DonaGreenLightOnPrimary,
+        primaryContainer = DonaGreenLightPrimaryContainer,
+        onPrimaryContainer = DonaGreenLightOnPrimaryContainer,
+        secondary = DonaGreenLightSecondary,
+        onSecondary = DonaGreenLightOnSecondary,
+        secondaryContainer = DonaGreenLightSecondaryContainer,
+        onSecondaryContainer = DonaGreenLightOnSecondaryContainer,
+        background = DonaGreenLightBackground,
+        onBackground = DonaGreenLightOnSurface,
+        surface = DonaGreenLightBackground,
+        onSurface = DonaGreenLightOnSurface,
+        onSurfaceVariant = DonaGreenLightOnSurfaceVariant,
+        outline = DonaGreenLightOutline,
+        outlineVariant = DonaGreenLightOutlineVariant,
+        surfaceContainerLowest = DonaGreenLightSurfaceContainerLowest,
+        surfaceContainerLow = DonaGreenLightSurfaceContainerLow,
+        surfaceContainer = DonaGreenLightSurfaceContainer,
+        surfaceContainerHigh = DonaGreenLightSurfaceContainerHigh,
+        surfaceContainerHighest = DonaGreenLightSurfaceContainerHighest,
+        surfaceVariant = DonaGreenLightSurfaceVariant,
+        surfaceBright = DonaGreenLightBackground,
+        surfaceDim = DonaGreenLightSurfaceContainerHighest,
         error = DonaRed40,
+        onError = DonaGreenLightOnPrimary,
         errorContainer = DonaRed90,
-        background = DonaNeutral99,
-        onBackground = DonaNeutral10,
-        surface = DonaNeutral99,
-        onSurface = DonaNeutral10,
-        surfaceVariant = DonaNeutral95,
-        onSurfaceVariant = DonaNeutral20,
+        onErrorContainer = DonaRed10,
     )
 
 private val DonaDarkColorScheme =
     darkColorScheme(
-        primary = DonaTeal80,
-        onPrimary = DonaTeal20,
-        primaryContainer = DonaTeal30,
-        onPrimaryContainer = DonaTeal90,
-        secondary = DonaAmber80,
-        onSecondary = DonaTeal20,
-        secondaryContainer = DonaAmber40,
-        onSecondaryContainer = DonaAmber90,
+        primary = DonaGreenDarkPrimary,
+        onPrimary = DonaGreenDarkOnPrimary,
+        primaryContainer = DonaGreenDarkPrimaryContainer,
+        onPrimaryContainer = DonaGreenDarkOnPrimaryContainer,
+        secondary = DonaGreenDarkSecondary,
+        onSecondary = DonaGreenDarkOnSecondary,
+        secondaryContainer = DonaGreenDarkSecondaryContainer,
+        onSecondaryContainer = DonaGreenDarkOnSecondaryContainer,
+        background = DonaGreenDarkBackground,
+        onBackground = DonaGreenDarkOnSurface,
+        surface = DonaGreenDarkBackground,
+        onSurface = DonaGreenDarkOnSurface,
+        onSurfaceVariant = DonaGreenDarkOnSurfaceVariant,
+        outline = DonaGreenDarkOutline,
+        outlineVariant = DonaGreenDarkOutlineVariant,
+        surfaceContainerLowest = DonaGreenDarkSurfaceContainerLowest,
+        surfaceContainerLow = DonaGreenDarkSurfaceContainerLow,
+        surfaceContainer = DonaGreenDarkSurfaceContainer,
+        surfaceContainerHigh = DonaGreenDarkSurfaceContainerHigh,
+        surfaceContainerHighest = DonaGreenDarkSurfaceContainerHighest,
+        surfaceVariant = DonaGreenDarkSurfaceContainerHighest,
+        surfaceBright = DonaGreenDarkSurfaceContainerHighest,
+        surfaceDim = DonaGreenDarkBackground,
         error = DonaRed80,
-        errorContainer = DonaRed40,
-        background = DonaNeutral10,
-        onBackground = DonaNeutral90,
-        surface = DonaNeutral10,
-        onSurface = DonaNeutral90,
-        surfaceVariant = DonaNeutral20,
-        onSurfaceVariant = DonaNeutral90,
+        onError = DonaRed20,
+        errorContainer = DonaRed30,
+        onErrorContainer = DonaRed90,
     )
 
 /**
- * App-wide Material3 theme. Uses dynamic (wallpaper-derived) color on Android 12+ when
- * [useDynamicColor] is true, otherwise falls back to the DONA brand teal palette in both
- * light and dark variants.
+ * App-wide Material3 theme. By default uses the DONA green palette (the same colours as the
+ * project website's mock-ups) in both light and dark variants. On Android 12+, when
+ * [useDynamicColor] is true (the user's "Wallpaper colors" setting), the scheme is derived
+ * from the wallpaper instead.
  */
 @Composable
 fun DonaTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    useDynamicColor: Boolean = true,
+    useDynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current

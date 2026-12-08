@@ -77,7 +77,7 @@ class MainActivity : FragmentActivity() {
                     ThemeMode.SYSTEM -> isSystemInDarkTheme()
                 }
 
-            DonaTheme(darkTheme = darkTheme) {
+            DonaTheme(darkTheme = darkTheme, useDynamicColor = uiState.useWallpaperColors) {
                 val snackbarHostState = remember { SnackbarHostState() }
 
                 // Force-dismisses the banner the moment connectivity/reachability recovers, even

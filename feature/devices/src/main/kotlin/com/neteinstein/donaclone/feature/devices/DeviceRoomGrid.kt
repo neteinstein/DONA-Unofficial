@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.neteinstein.donaclone.core.designsystem.component.DeviceGridTile
 import com.neteinstein.donaclone.core.designsystem.component.DeviceTileVisualState
+import com.neteinstein.donaclone.core.designsystem.component.SensorCard
 import com.neteinstein.donaclone.core.model.Device
 import com.neteinstein.donaclone.core.model.DeviceDisplayItem
 import com.neteinstein.donaclone.core.model.DeviceMotion
@@ -138,7 +140,7 @@ internal fun DeviceRoomGrid(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                    .padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.End,
         ) {
             TextButton(onClick = onToggleAllRooms) {
@@ -153,9 +155,9 @@ internal fun DeviceRoomGrid(
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier =
                 Modifier
                     .weight(1f)
@@ -166,6 +168,7 @@ internal fun DeviceRoomGrid(
                 item(span = { GridItemSpan(maxLineSpan) }, key = "header-$roomKey") {
                     RoomSectionHeader(
                         title = roomsById[roomKey]?.name ?: "Unassigned",
+                        deviceCount = itemsInRoom.size,
                         collapsed = isCollapsed,
                         isDragging = draggingRoomKey == roomKey,
                         dragOffsetY = if (draggingRoomKey == roomKey) dragOffsetY else 0f,
@@ -199,9 +202,8 @@ internal fun DeviceRoomGrid(
     }
 }
 
-/** A large, full-width tap target so collapsing a room is easy to hit — bigger type than a plain
- * section label, since this is also the room's primary click affordance, not just a heading. The
- * trailing [Icons.Filled.DragHandle] is the only part that starts a reorder drag (long-press then
+/** A full-width tap target so collapsing a room is easy to hit: the room's name, a muted device
+ * count, and a chevron at the end showing whether it's open. The [Icons.Filled.DragHandle] is the only part that starts a reorder drag (long-press then
  * drag), so it never fights the header's own tap-to-collapse gesture.
  *
  * While a drag is in progress ([dragActive]), every header reserves a thin strip above and below
@@ -212,6 +214,7 @@ internal fun DeviceRoomGrid(
 @Composable
 private fun RoomSectionHeader(
     title: String,
+    deviceCount: Int,
     collapsed: Boolean,
     isDragging: Boolean,
     dragOffsetY: Float,
@@ -248,31 +251,35 @@ private fun RoomSectionHeader(
                     .clip(MaterialTheme.shapes.small)
                     .background(if (isDragging) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
                     .clickable(onClick = onToggle)
-                    .padding(vertical = 12.dp),
+                    .padding(start = 4.dp, top = 14.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = Icons.Filled.ExpandMore,
-                contentDescription = if (collapsed) "Expand $title" else "Collapse $title",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.rotate(chevronRotation),
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                overflow = TextOverflow.Ellipsis,
-                maxLines = 1,
-                modifier = Modifier.padding(start = 4.dp).weight(1f, fill = false),
-            )
+            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Text(
+                    text = if (deviceCount == 1) "1 device" else "$deviceCount devices",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
             Icon(
                 imageVector = Icons.Filled.DragHandle,
                 contentDescription = "Reorder $title",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier =
                     Modifier
-                        .padding(start = 12.dp)
+                        .padding(start = 8.dp)
+                        .size(20.dp)
                         .pointerInput(Unit) {
                             detectDragGesturesAfterLongPress(
                                 onDragStart = { onDragStart() },
@@ -284,6 +291,12 @@ private fun RoomSectionHeader(
                                 },
                             )
                         },
+            )
+            Icon(
+                imageVector = Icons.Filled.ExpandMore,
+                contentDescription = if (collapsed) "Expand $title" else "Collapse $title",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 8.dp).rotate(chevronRotation),
             )
         }
         if (dragActive) DropIndicator(visible = showDropIndicatorBelow)
@@ -351,6 +364,18 @@ private fun DeviceCell(
                 }
             }
         }
+
+    // A plain sensor (nothing to run on tap) gets a reading card instead of a switch-like pill.
+    if (visualState is DeviceTileVisualState.ReadOnly && !hasGroupedActions) {
+        SensorCard(
+            name = item.displayName,
+            icon = iconFor(device),
+            value = visualState.subtitle,
+            online = device.online,
+            onClick = { onOpenDeviceDetail(device.id) },
+        )
+        return
+    }
 
     DeviceGridTile(
         name = item.displayName,
