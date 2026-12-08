@@ -47,6 +47,8 @@ import com.neteinstein.donaclone.core.designsystem.component.SceneCard
 import com.neteinstein.donaclone.core.designsystem.component.WithFarFromHouseWarning
 import com.neteinstein.donaclone.core.model.Ambience
 import com.neteinstein.donaclone.core.model.AppAutomation
+import com.neteinstein.donaclone.core.model.AutomationIcon
+import com.neteinstein.donaclone.core.model.AutomationRef
 import com.neteinstein.donaclone.feature.ambiences.appautomation.AppAutomationCard
 import com.neteinstein.donaclone.feature.ambiences.appautomation.AppAutomationListViewModel
 import org.koin.androidx.compose.koinViewModel
@@ -62,6 +64,7 @@ fun AmbiencesRoute(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val appAutomations by appAutomationsViewModel.automations.collectAsState()
+    val icons by appAutomationsViewModel.icons.collectAsState()
     // Back from system settings, a permission an app automation needs may have changed.
     LifecycleResumeEffect(Unit) {
         appAutomationsViewModel.resync()
@@ -78,6 +81,7 @@ fun AmbiencesRoute(
         onCreateAutomation = onCreateAutomation,
         onOpenAutomationDetail = onOpenAutomationDetail,
         appAutomations = appAutomations,
+        icons = icons,
         onCreateAppAutomation = onCreateAppAutomation,
         onOpenAppAutomation = onOpenAppAutomation,
         onAppAutomationEnabledChange = appAutomationsViewModel::setEnabled,
@@ -96,6 +100,7 @@ fun AmbiencesScreen(
     onConfirmToggle: () -> Unit = {},
     onDismissToggle: () -> Unit = {},
     appAutomations: List<AppAutomation> = emptyList(),
+    icons: Map<AutomationRef, AutomationIcon> = emptyMap(),
     onCreateAppAutomation: () -> Unit = {},
     onOpenAppAutomation: (Long) -> Unit = {},
     onAppAutomationEnabledChange: (AppAutomation, Boolean) -> Unit = { _, _ -> },
@@ -177,6 +182,7 @@ fun AmbiencesScreen(
                         items(appAutomations, key = { "app-${it.id}" }) { automation ->
                             AppAutomationCard(
                                 automation = automation,
+                                icon = icons[AutomationRef.OnPhone(automation.id)],
                                 onClick = { onOpenAppAutomation(automation.id) },
                                 onEnabledChange = { enabled -> onAppAutomationEnabledChange(automation, enabled) },
                             )
@@ -196,7 +202,7 @@ fun AmbiencesScreen(
                         val run = uiState.runs[ambience.id]
                         SceneCard(
                             name = ambience.name,
-                            icon = Icons.Filled.PlayCircle,
+                            icon = icons[AutomationRef.HubScene(ambience.id)]?.imageVector() ?: Icons.Filled.PlayCircle,
                             isPlaying = uiState.isRunning(ambience),
                             // Aborting a run just started here is immediate, since the run itself
                             // was already confirmed. Stopping one started elsewhere (a

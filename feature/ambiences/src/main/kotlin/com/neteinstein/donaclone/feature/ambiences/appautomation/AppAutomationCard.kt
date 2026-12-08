@@ -30,6 +30,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.neteinstein.donaclone.core.model.AppAutomation
 import com.neteinstein.donaclone.core.model.AppTrigger
+import com.neteinstein.donaclone.core.model.AutomationIcon
+import com.neteinstein.donaclone.feature.ambiences.imageVector
 
 /**
  * An app automation in the Automations list. Drawn in the tertiary colours, unlike the hub's
@@ -41,6 +43,7 @@ fun AppAutomationCard(
     onClick: () -> Unit,
     onEnabledChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    icon: AutomationIcon? = null,
 ) {
     Card(
         onClick = onClick,
@@ -58,7 +61,7 @@ fun AppAutomationCard(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             val dimmed = Modifier.alpha(if (automation.enabled) 1f else 0.6f)
-            Icon(imageVector = iconFor(automation.trigger), contentDescription = null, modifier = dimmed)
+            Icon(imageVector = icon?.imageVector() ?: iconFor(automation.trigger), contentDescription = null, modifier = dimmed)
             Column(modifier = dimmed.weight(1f)) {
                 Text(
                     text = automation.name,

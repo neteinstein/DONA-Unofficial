@@ -6,6 +6,7 @@ import com.neteinstein.donaclone.core.data.appautomation.AppAutomationMapper
 import com.neteinstein.donaclone.core.data.appautomation.AppAutomationRepositoryImpl
 import com.neteinstein.donaclone.core.data.auditlog.AuditLogRepositoryImpl
 import com.neteinstein.donaclone.core.data.auth.AuthRepositoryImpl
+import com.neteinstein.donaclone.core.data.automationicon.AutomationIconRepositoryImpl
 import com.neteinstein.donaclone.core.data.biometric.BiometricRepositoryImpl
 import com.neteinstein.donaclone.core.data.connectivity.ConnectivityRepositoryImpl
 import com.neteinstein.donaclone.core.data.debug.DebugRepositoryImpl
@@ -27,6 +28,7 @@ import com.neteinstein.donaclone.core.domain.repository.AmbienceRepository
 import com.neteinstein.donaclone.core.domain.repository.AppAutomationRepository
 import com.neteinstein.donaclone.core.domain.repository.AuditLogRepository
 import com.neteinstein.donaclone.core.domain.repository.AuthRepository
+import com.neteinstein.donaclone.core.domain.repository.AutomationIconRepository
 import com.neteinstein.donaclone.core.domain.repository.BiometricRepository
 import com.neteinstein.donaclone.core.domain.repository.ConnectivityRepository
 import com.neteinstein.donaclone.core.domain.repository.DebugRepository
@@ -76,6 +78,9 @@ val dataModule =
             ActionConfirmationRepositoryImpl(actionConfirmationPreferences = get())
         }
         single<RoomsDisplayRepository> { RoomsDisplayRepositoryImpl(roomsDisplayPreferences = get()) }
+        single<AutomationIconRepository> {
+            AutomationIconRepositoryImpl(preferences = get(), houseRepository = get())
+        }
         single<ShutterInversionRepository> {
             ShutterInversionRepositoryImpl(preferences = get(), houseRepository = get())
         }

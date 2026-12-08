@@ -37,6 +37,7 @@ import com.neteinstein.donaclone.core.domain.usecase.LogoutUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveActionConfirmationEnabledUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveAmbienceUpdatesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveAppAutomationsUseCase
+import com.neteinstein.donaclone.core.domain.usecase.ObserveAutomationIconsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveBiometricEnabledUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveConnectivityUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveDebugModeUseCase
@@ -61,6 +62,7 @@ import com.neteinstein.donaclone.core.domain.usecase.SetActionConfirmationEnable
 import com.neteinstein.donaclone.core.domain.usecase.SetActiveHouseUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetAppAutomationEnabledUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetAppForegroundUseCase
+import com.neteinstein.donaclone.core.domain.usecase.SetAutomationIconUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetBiometricEnabledUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetDebugModeUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetRoomOrderUseCase
@@ -156,6 +158,8 @@ val useCaseModule =
         factoryOf(::ObserveActionConfirmationEnabledUseCase)
         factoryOf(::SetActionConfirmationEnabledUseCase)
         factoryOf(::ObserveInvertedShuttersUseCase)
+        factoryOf(::ObserveAutomationIconsUseCase)
+        factoryOf(::SetAutomationIconUseCase)
         factoryOf(::SetShutterInvertedUseCase)
 
         factoryOf(::CheckForUpdateUseCase)
