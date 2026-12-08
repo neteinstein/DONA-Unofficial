@@ -297,7 +297,7 @@ class HousesViewModelTest {
     @Test
     fun `entering the screen surfaces an available update`() =
         runTest(dispatcher) {
-            val update = AppUpdate(versionName = "0.2.0.5", versionCode = 5, apkDownloadUrl = "https://example.com/app.apk")
+            val update = AppUpdate(versionName = "0.2.5", versionCode = 5, apkDownloadUrl = "https://example.com/app.apk")
             coEvery { checkForUpdate() } returns DonaResult.Success(UpdateAvailability.Available(update))
             val viewModel = createViewModel()
 

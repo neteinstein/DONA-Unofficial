@@ -58,16 +58,21 @@ jobs:
       - name: Get version info
         id: version
         run: |
-          VERSION_NAME=$(grep 'versionName = ' app/build.gradle.kts | \
-            head -n1 | sed -E 's/.*versionName = "(.*)"/\1/')
+          MAJOR_MINOR=$(grep 'val versionMajorMinor = ' app/build.gradle.kts | \
+            head -n1 | sed -E 's/.*versionMajorMinor = "(.*)"/\1/')
+          if [ -z "${MAJOR_MINOR}" ]; then
+            echo "::error::Could not read versionMajorMinor from app/build.gradle.kts."
+            exit 1
+          fi
           BUILD_NUMBER=${{ github.run_number }}
+          # MAJOR.MINOR.BUILD - the same string app/build.gradle.kts builds as versionName. The
+          # in-app update check (UpdateRepositoryImpl) parses the trailing segment back out as
+          # the version code.
+          VERSION_NAME="${MAJOR_MINOR}.${BUILD_NUMBER}"
           echo "version_name=${VERSION_NAME}" >> $GITHUB_OUTPUT
           echo "build_number=${BUILD_NUMBER}" >> $GITHUB_OUTPUT
-          # Version string in MAJOR.MINOR.PATCH.BUILD format - the in-app update check
-          # (UpdateRepositoryImpl) parses the trailing segment back out as the version code.
-          VERSION_WITH_BUILD="${VERSION_NAME}.${BUILD_NUMBER}"
-          echo "version_with_build=${VERSION_WITH_BUILD}" >> $GITHUB_OUTPUT
-          TAG="v${VERSION_WITH_BUILD}"
+          echo "version_with_build=${VERSION_NAME}" >> $GITHUB_OUTPUT
+          TAG="v${VERSION_NAME}"
           echo "release_tag=${TAG}" >> $GITHUB_OUTPUT
 
       # Release builds are minified and obfuscated (app/build.gradle.kts sets isMinifyEnabled),

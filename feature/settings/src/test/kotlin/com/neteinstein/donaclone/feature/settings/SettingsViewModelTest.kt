@@ -156,7 +156,7 @@ class SettingsViewModelTest {
     fun `entering the screen surfaces an available update`() =
         runTest(dispatcher) {
             every { getCurrentSession() } returns null
-            val update = AppUpdate(versionName = "0.2.0.5", versionCode = 5, apkDownloadUrl = "https://example.com/app.apk")
+            val update = AppUpdate(versionName = "0.2.5", versionCode = 5, apkDownloadUrl = "https://example.com/app.apk")
             coEvery { checkForUpdate() } returns DonaResult.Success(UpdateAvailability.Available(update))
             val viewModel = createViewModel()
 
@@ -170,13 +170,13 @@ class SettingsViewModelTest {
     fun `tapping update when unavailable checks then reports up to date`() =
         runTest(dispatcher) {
             every { getCurrentSession() } returns null
-            coEvery { checkForUpdate() } returns DonaResult.Success(UpdateAvailability.UpToDate("0.1.0.3"))
+            coEvery { checkForUpdate() } returns DonaResult.Success(UpdateAvailability.UpToDate("0.1.3"))
             val viewModel = createViewModel()
 
             viewModel.onUpdateClicked()
             dispatcher.scheduler.advanceUntilIdle()
 
-            assertEquals(UpdateStatus.UpToDate("0.1.0.3"), viewModel.uiState.value.updateStatus)
+            assertEquals(UpdateStatus.UpToDate("0.1.3"), viewModel.uiState.value.updateStatus)
         }
 
     @Test
@@ -196,7 +196,7 @@ class SettingsViewModelTest {
     fun `tapping update when available downloads and installs it`() =
         runTest(dispatcher) {
             every { getCurrentSession() } returns null
-            val update = AppUpdate(versionName = "0.2.0.5", versionCode = 5, apkDownloadUrl = "https://example.com/app.apk")
+            val update = AppUpdate(versionName = "0.2.5", versionCode = 5, apkDownloadUrl = "https://example.com/app.apk")
             coEvery { checkForUpdate() } returns DonaResult.Success(UpdateAvailability.Available(update))
             every { canInstallUpdates() } returns true
             val apkFile = File("update.apk")
@@ -218,7 +218,7 @@ class SettingsViewModelTest {
     fun `tapping update when sideloading is blocked surfaces the warning without downloading`() =
         runTest(dispatcher) {
             every { getCurrentSession() } returns null
-            val update = AppUpdate(versionName = "0.2.0.5", versionCode = 5, apkDownloadUrl = "https://example.com/app.apk")
+            val update = AppUpdate(versionName = "0.2.5", versionCode = 5, apkDownloadUrl = "https://example.com/app.apk")
             coEvery { checkForUpdate() } returns DonaResult.Success(UpdateAvailability.Available(update))
             every { canInstallUpdates() } returns false
             val viewModel = createViewModel()

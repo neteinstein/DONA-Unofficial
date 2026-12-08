@@ -14,12 +14,15 @@ android {
         applicationId = "com.neteinstein.donaclone"
         minSdk = 30
         targetSdk = 35
-        // Use BUILD_NUMBER from the environment (the GitHub Actions run number, see
-        // .github/workflows/release.yml) so every release gets a version code that reliably
-        // increases build over build - the in-app update check compares against this, not
-        // versionName, which stays static between releases. Defaults to 1 for local builds.
-        versionCode = System.getenv("BUILD_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "1.0.0"
+        // BUILD_NUMBER is the GitHub Actions run number (see .github/workflows/release.yml), so
+        // it reliably increases build over build - the in-app update check compares versionCode,
+        // not versionName. Defaults to 1 for local builds.
+        val buildNumber = System.getenv("BUILD_NUMBER")?.toIntOrNull() ?: 1
+        versionCode = buildNumber
+        // MAJOR.MINOR.BUILD, e.g. "2.0.49": bump versionMajorMinor by hand, the patch is the
+        // build number. The release workflow reads versionMajorMinor from this line by name.
+        val versionMajorMinor = "2.0"
+        versionName = "$versionMajorMinor.$buildNumber"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
