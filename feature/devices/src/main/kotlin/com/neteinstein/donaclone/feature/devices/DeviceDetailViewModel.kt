@@ -3,18 +3,26 @@ package com.neteinstein.donaclone.feature.devices
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.neteinstein.donaclone.core.common.DonaResult
+import com.neteinstein.donaclone.core.domain.usecase.EndDeviceMotionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetDevicesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetRoomsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveActionConfirmationEnabledUseCase
+import com.neteinstein.donaclone.core.domain.usecase.ObserveDeviceMotionsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveDeviceUpdatesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SendDeviceCommandUseCase
+import com.neteinstein.donaclone.core.domain.usecase.SettleShutterMotionUseCase
+import com.neteinstein.donaclone.core.domain.usecase.StartShutterMotionUseCase
+import com.neteinstein.donaclone.core.domain.usecase.StopShutterMotionUseCase
 import com.neteinstein.donaclone.core.model.Device
 import com.neteinstein.donaclone.core.model.DeviceCommand
 import com.neteinstein.donaclone.core.model.DeviceDisplayItem
+import com.neteinstein.donaclone.core.model.DeviceMotion
 import com.neteinstein.donaclone.core.model.groupDevices
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -28,6 +36,8 @@ data class DeviceDetailUiState(
     val roomName: String? = null,
     val errorMessage: String? = null,
     val actionConfirmationEnabled: Boolean = true,
+    /** The device on the move because of a tap in this app, here or on the Home tab. */
+    val motion: DeviceMotion? = null,
 )
 
 class DeviceDetailViewModel(
@@ -37,6 +47,11 @@ class DeviceDetailViewModel(
     observeDeviceUpdates: ObserveDeviceUpdatesUseCase,
     private val sendCommand: SendDeviceCommandUseCase,
     observeActionConfirmationEnabled: ObserveActionConfirmationEnabledUseCase,
+    observeDeviceMotions: ObserveDeviceMotionsUseCase,
+    private val startShutterMotion: StartShutterMotionUseCase,
+    private val stopShutterMotion: StopShutterMotionUseCase,
+    private val endDeviceMotion: EndDeviceMotionUseCase,
+    private val settleShutterMotion: SettleShutterMotionUseCase,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(DeviceDetailUiState())
     val uiState: StateFlow<DeviceDetailUiState> = _uiState.asStateFlow()
@@ -47,8 +62,15 @@ class DeviceDetailViewModel(
             observeDeviceUpdates().collect { update ->
                 if (update.deviceId == deviceId) {
                     _uiState.update { state -> state.copy(device = state.device?.withUpdate(update)) }
+                    settleShutterMotion(update)
                 }
             }
+        }
+        viewModelScope.launch {
+            observeDeviceMotions()
+                .map { it[deviceId] }
+                .distinctUntilChanged()
+                .collect { motion -> _uiState.update { it.copy(motion = motion) } }
         }
         viewModelScope.launch {
             observeActionConfirmationEnabled().collect { enabled ->
@@ -91,26 +113,65 @@ class DeviceDetailViewModel(
 
     fun firePulse(device: Device.Pulse) = execute(DeviceCommand.FirePulse(device.id))
 
-    fun openShutter(device: Device.Shutter) = execute(DeviceCommand.SetShutterOpen(device.id))
+    fun openShutter(device: Device.Shutter) = moveShutter(device, FULLY_OPEN, DeviceCommand.SetShutterOpen(device.id))
 
-    fun closeShutter(device: Device.Shutter) = execute(DeviceCommand.SetShutterClosed(device.id))
+    fun closeShutter(device: Device.Shutter) = moveShutter(device, FULLY_CLOSED, DeviceCommand.SetShutterClosed(device.id))
 
     fun setShutterPercentage(
         device: Device.Shutter,
         percentage: Int,
-    ) = execute(DeviceCommand.SetShutterPercentage(device.id, percentage))
+    ) = moveShutter(device, percentage, DeviceCommand.SetShutterPercentage(device.id, percentage))
+
+    /** Stops a travelling shutter by sending it to where it has most likely got to, the same way
+     * a tap on its Home tile does (see `DevicesViewModel.onShutterTap`). */
+    fun stopShutter(device: Device.Shutter) {
+        val stop = stopShutterMotion(device) ?: return
+        setShutterPercentageLocally(stop.percentage)
+        execute(DeviceCommand.SetShutterPercentage(device.id, stop.percentage))
+    }
+
+    /** Sends [command] and shows [device] travelling to [target] meanwhile, exactly like the Home
+     * tab: the position is set to [target] up front and restored if the command fails. */
+    private fun moveShutter(
+        device: Device.Shutter,
+        target: Int,
+        command: DeviceCommand,
+    ) {
+        startShutterMotion(device, target)
+        setShutterPercentageLocally(target)
+        execute(command) {
+            endDeviceMotion(device.id)
+            setShutterPercentageLocally(device.percentage)
+        }
+    }
+
+    private fun setShutterPercentageLocally(percentage: Int) {
+        _uiState.update { state ->
+            val shutter = state.device as? Device.Shutter ?: return@update state
+            state.copy(device = shutter.copy(percentage = percentage))
+        }
+    }
 
     fun setDimmerPercentage(
         device: Device.Dimmer,
         percentage: Int,
     ) = execute(DeviceCommand.SetDimmerPercentage(device.id, percentage))
 
-    private fun execute(command: DeviceCommand) {
+    private fun execute(
+        command: DeviceCommand,
+        onError: () -> Unit = {},
+    ) {
         viewModelScope.launch {
             when (val result = sendCommand(command)) {
-                is DonaResult.Error -> _uiState.update { it.copy(errorMessage = result.failure.message) }
+                is DonaResult.Error -> {
+                    onError()
+                    _uiState.update { it.copy(errorMessage = result.failure.message) }
+                }
                 is DonaResult.Success -> Unit
             }
         }
     }
 }
+
+private const val FULLY_OPEN = 100
+private const val FULLY_CLOSED = 0

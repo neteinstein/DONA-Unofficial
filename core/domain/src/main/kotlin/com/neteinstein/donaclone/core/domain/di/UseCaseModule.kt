@@ -11,6 +11,7 @@ import com.neteinstein.donaclone.core.domain.usecase.DeleteHouseUseCase
 import com.neteinstein.donaclone.core.domain.usecase.DeleteUserUseCase
 import com.neteinstein.donaclone.core.domain.usecase.DiscoverHousesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.DownloadUpdateUseCase
+import com.neteinstein.donaclone.core.domain.usecase.EndDeviceMotionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.EstimateAmbienceRunTimeUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetActiveHouseUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetAmbiencesUseCase
@@ -20,6 +21,7 @@ import com.neteinstein.donaclone.core.domain.usecase.GetAutomationDetailUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetCurrentLocationUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetCurrentSessionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetCurrentWifiSsidUseCase
+import com.neteinstein.donaclone.core.domain.usecase.GetDeviceMotionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetDevicesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetNextTriggerTimeUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetRolesUseCase
@@ -35,6 +37,7 @@ import com.neteinstein.donaclone.core.domain.usecase.ObserveAppAutomationsUseCas
 import com.neteinstein.donaclone.core.domain.usecase.ObserveBiometricEnabledUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveConnectivityUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveDebugModeUseCase
+import com.neteinstein.donaclone.core.domain.usecase.ObserveDeviceMotionsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveDeviceUpdatesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveDpuUnreachableUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveHousesUseCase
@@ -60,6 +63,10 @@ import com.neteinstein.donaclone.core.domain.usecase.SetRoomOrderUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetRoomsExpandedByDefaultUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetShutterInvertedUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetThemeModeUseCase
+import com.neteinstein.donaclone.core.domain.usecase.SettleShutterMotionUseCase
+import com.neteinstein.donaclone.core.domain.usecase.StartDeviceMotionUseCase
+import com.neteinstein.donaclone.core.domain.usecase.StartShutterMotionUseCase
+import com.neteinstein.donaclone.core.domain.usecase.StopShutterMotionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SyncAppAutomationsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.TriggerAmbienceUseCase
 import com.neteinstein.donaclone.core.domain.usecase.UpdateUserUseCase
@@ -89,6 +96,13 @@ val useCaseModule =
         factoryOf(::GetDevicesUseCase)
         factoryOf(::SendDeviceCommandUseCase)
         factoryOf(::ObserveDeviceUpdatesUseCase)
+        factoryOf(::ObserveDeviceMotionsUseCase)
+        factoryOf(::GetDeviceMotionUseCase)
+        factoryOf(::StartDeviceMotionUseCase)
+        factoryOf(::EndDeviceMotionUseCase)
+        factoryOf(::StartShutterMotionUseCase)
+        factoryOf(::StopShutterMotionUseCase)
+        factoryOf(::SettleShutterMotionUseCase)
 
         factoryOf(::GetAmbiencesUseCase)
         factoryOf(::GetAutomationDetailUseCase)

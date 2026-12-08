@@ -29,10 +29,33 @@ data class DeviceMotion(
     val tapReverses: Boolean = false,
     val fromPercentage: Int? = null,
     val toPercentage: Int? = null,
+    /** True when this motion only ends once the hub reports where the device got to (see
+     * [isSettledBy]), because there's no travel time to time it by: a native shutter without a
+     * `processDuration`. It still gives up after [UNREPORTED_TRAVEL_TIMEOUT_MILLIS], in case the
+     * report never comes. */
+    val awaitsPositionReport: Boolean = false,
 ) {
+    /** When the device should get there by the travel-time estimate. */
     val endsAtMillis: Long get() = startedAtMillis + durationMillis
 
-    fun isActiveAt(nowMillis: Long): Boolean = nowMillis < endsAtMillis
+    /** When this motion stops being shown: on arrival by the estimate, or for one that
+     * [awaitsPositionReport], once waiting for the hub's report has gone on too long. */
+    val expiresAtMillis: Long
+        get() = if (awaitsPositionReport) startedAtMillis + maxOf(durationMillis, UNREPORTED_TRAVEL_TIMEOUT_MILLIS) else endsAtMillis
+
+    fun isActiveAt(nowMillis: Long): Boolean = nowMillis < expiresAtMillis
+
+    /** Whether the app can say where along the way a travelling shutter is: it has a start and an
+     * end position and a travel time that came from the device. Otherwise the UI shows it moving
+     * without claiming a position. */
+    val tracksPosition: Boolean get() = durationKnown && fromPercentage != null && toPercentage != null
+
+    /** Whether [reportedPercentage], a position the hub just pushed for this device, means a motion
+     * that [awaitsPositionReport] is over: it got where it was sent, or stopped somewhere else
+     * (a wall switch, an obstacle). A report of the position it started from isn't an arrival,
+     * only the hub repeating what it knew before the motor started. */
+    fun isSettledBy(reportedPercentage: Int): Boolean =
+        awaitsPositionReport && (reportedPercentage == toPercentage || reportedPercentage != fromPercentage)
 
     /** Linear estimate of where a travelling shutter is at [nowMillis]; null for a motion that
      * has no position (see [fromPercentage]). */
@@ -50,10 +73,17 @@ data class DeviceMotion(
  * garage doors and blinds typically take 10-25 s end to end. */
 const val FALLBACK_TRAVEL_MILLIS = 20_000L
 
+/** How long a shutter with no known travel time is shown moving while the hub hasn't yet reported
+ * where it got to. Well past a full travel of any residential blind, so it only cuts in when the
+ * report never comes, and then the tile settles on the position it was sent to. */
+const val UNREPORTED_TRAVEL_TIMEOUT_MILLIS = 120_000L
+
 /**
  * Tracks [shutter] travelling from where it is now to [toPercentage], starting at [nowMillis].
  * It takes the distance's share of the shutter's full-travel `processDuration`, since 0 -> 100%
- * is what that field times.
+ * is what that field times. Without one, how long it takes is unknown: the motion then lasts until
+ * the hub reports the shutter's position ([DeviceMotion.awaitsPositionReport]), and
+ * [FALLBACK_TRAVEL_MILLIS] is only used to guess where it is if the user stops it mid-way.
  */
 fun shutterMotion(
     shutter: Device.Shutter,
@@ -74,6 +104,7 @@ fun shutterMotion(
         durationKnown = fullTravelMillis != null,
         fromPercentage = from,
         toPercentage = toPercentage,
+        awaitsPositionReport = fullTravelMillis == null,
     )
 }
 

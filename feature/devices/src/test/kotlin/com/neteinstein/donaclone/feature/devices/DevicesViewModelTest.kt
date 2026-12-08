@@ -4,24 +4,34 @@ import app.cash.turbine.test
 import com.neteinstein.donaclone.core.common.Clock
 import com.neteinstein.donaclone.core.common.DonaFailure
 import com.neteinstein.donaclone.core.common.DonaResult
+import com.neteinstein.donaclone.core.domain.usecase.EndDeviceMotionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetCurrentSessionUseCase
+import com.neteinstein.donaclone.core.domain.usecase.GetDeviceMotionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetDevicesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetRoomsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.LogoutUseCase
+import com.neteinstein.donaclone.core.domain.usecase.ObserveDeviceMotionsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveDeviceUpdatesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveRoomOrderUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveRoomsExpandedByDefaultUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SendDeviceCommandUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetRoomOrderUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetRoomsExpandedByDefaultUseCase
+import com.neteinstein.donaclone.core.domain.usecase.SettleShutterMotionUseCase
+import com.neteinstein.donaclone.core.domain.usecase.StartDeviceMotionUseCase
+import com.neteinstein.donaclone.core.domain.usecase.StartShutterMotionUseCase
+import com.neteinstein.donaclone.core.domain.usecase.StopShutterMotionUseCase
 import com.neteinstein.donaclone.core.model.Device
 import com.neteinstein.donaclone.core.model.DeviceCommand
 import com.neteinstein.donaclone.core.model.DeviceDisplayItem
 import com.neteinstein.donaclone.core.model.DeviceUpdate
 import com.neteinstein.donaclone.core.model.Division
+import com.neteinstein.donaclone.core.model.FALLBACK_TRAVEL_MILLIS
 import com.neteinstein.donaclone.core.model.MotionDirection
 import com.neteinstein.donaclone.core.model.PulseKind
 import com.neteinstein.donaclone.core.model.RoomsDisplayTab
+import com.neteinstein.donaclone.core.model.UNREPORTED_TRAVEL_TIMEOUT_MILLIS
+import com.neteinstein.donaclone.core.testing.FakeDeviceMotionRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -61,6 +71,9 @@ class DevicesViewModelTest {
      * `advanceTimeBy`. */
     private val clock = Clock { dispatcher.scheduler.currentTime }
 
+    /** The real motion use cases over an in-memory store, shared like the app's singleton. */
+    private val motions = FakeDeviceMotionRepository()
+
     private val light = Device.BinaryOutput(id = 1, name = "Kitchen light", isOn = false)
     private val shutter = Device.Shutter(id = 2, name = "Living room blinds", percentage = 40)
     private val lock = Device.Pulse(id = 3, name = "Front door lock", kind = PulseKind.LOCK)
@@ -96,6 +109,13 @@ class DevicesViewModelTest {
             setRoomsExpandedByDefault,
             observeRoomOrder,
             setRoomOrder,
+            ObserveDeviceMotionsUseCase(motions, clock),
+            GetDeviceMotionUseCase(motions, clock),
+            StartDeviceMotionUseCase(motions),
+            EndDeviceMotionUseCase(motions),
+            StartShutterMotionUseCase(motions, clock),
+            StopShutterMotionUseCase(motions, clock),
+            SettleShutterMotionUseCase(motions),
             clock,
         )
 
@@ -264,6 +284,54 @@ class DevicesViewModelTest {
 
             dispatcher.scheduler.advanceTimeBy(12_001)
             assertTrue(viewModel.uiState.value.motions.isEmpty())
+        }
+
+    @Test
+    fun `a shutter with no travel time keeps showing travel until the hub reports its position`() =
+        runTest(dispatcher) {
+            coEvery { sendCommand(DeviceCommand.SetShutterOpen(2)) } returns DonaResult.Success(Unit)
+            val viewModel = createViewModel()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            viewModel.onShutterTap(viewModel.shutter(2))
+            dispatcher.scheduler.advanceTimeBy(FALLBACK_TRAVEL_MILLIS * 2)
+
+            val motion = viewModel.uiState.value.motions.getValue(2)
+            assertTrue(motion.awaitsPositionReport)
+            assertFalse(motion.tracksPosition)
+
+            updates.emit(DeviceUpdate.Percentage(deviceId = 2, percentage = 100))
+            dispatcher.scheduler.runCurrent()
+
+            assertTrue(viewModel.uiState.value.motions.isEmpty())
+            assertEquals(100, viewModel.shutter(2).percentage)
+        }
+
+    @Test
+    fun `a shutter with no travel time stops showing travel if the hub never reports`() =
+        runTest(dispatcher) {
+            coEvery { sendCommand(DeviceCommand.SetShutterOpen(2)) } returns DonaResult.Success(Unit)
+            val viewModel = createViewModel()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            viewModel.onShutterTap(viewModel.shutter(2))
+            dispatcher.scheduler.advanceTimeBy(UNREPORTED_TRAVEL_TIMEOUT_MILLIS + 1)
+
+            assertTrue(viewModel.uiState.value.motions.isEmpty())
+            assertEquals(100, viewModel.shutter(2).percentage)
+        }
+
+    @Test
+    fun `a blind set moving elsewhere in the app shows as moving here`() =
+        runTest(dispatcher) {
+            coEvery { getDevices() } returns DonaResult.Success(listOf(timedShutter))
+            val viewModel = createViewModel()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            StartShutterMotionUseCase(motions, clock)(timedShutter, 0)
+            dispatcher.scheduler.runCurrent()
+
+            assertEquals(MotionDirection.CLOSING, viewModel.uiState.value.motions.getValue(2).direction)
         }
 
     @Test

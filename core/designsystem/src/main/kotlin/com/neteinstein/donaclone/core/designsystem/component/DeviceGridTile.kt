@@ -29,21 +29,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.neteinstein.donaclone.core.model.DeviceMotion
-import com.neteinstein.donaclone.core.model.MotionDirection
 import com.neteinstein.donaclone.core.model.shutterStateLabel
 
 /**
@@ -85,8 +79,9 @@ sealed interface DeviceTileVisualState {
  *
  * While [motion] is set the device is physically on its way somewhere because of a tap: the icon
  * pulses, the subtitle says which way it's going, a [FillLevel][DeviceTileVisualState.FillLevel]
- * fill sweeps toward where it's headed, and a trailing [InterruptibleProgress] ring shows what the
- * next tap does. The tile stays tappable throughout, since that next tap is how the user stops or
+ * fill sweeps toward where it's headed (or, with no travel time to go by, a band keeps sliding the
+ * way it's heading until the hub reports where it got to; see [rememberShutterTravelSpan]), and a
+ * trailing [InterruptibleProgress] ring shows what the next tap does. The tile stays tappable throughout, since that next tap is how the user stops or
  * reverses it.
  *
  * Content colors always come from the "on" role of the surface right beneath them. Wallpaper-derived
@@ -156,7 +151,7 @@ fun DeviceGridTile(
             val subtitle =
                 when {
                     !online -> "Offline"
-                    activeMotion != null -> motionLabel(activeMotion.direction)
+                    activeMotion != null -> activeMotion.direction.travelLabel()
                     visualState is DeviceTileVisualState.Toggle -> if (visualState.isOn) "On" else "Off"
                     visualState is DeviceTileVisualState.FillLevel ->
                         if (visualState.showPercentageLabel) {
@@ -187,7 +182,7 @@ fun DeviceGridTile(
 
             if (visualState is DeviceTileVisualState.FillLevel && online) {
                 val fillColor = MaterialTheme.colorScheme.primaryContainer
-                val fillFraction = fillFractionOf(visualState, activeMotion)
+                val fillSpan = fillSpanOf(visualState, activeMotion)
                 Box(
                     modifier =
                         Modifier
@@ -195,7 +190,7 @@ fun DeviceGridTile(
                             // Read in the draw phase, so a sweeping fill redraws each frame
                             // without recomposing the tile.
                             .drawBehind {
-                                val fill = fillRect(fillFraction())
+                                val fill = trackSpanRect(fillSpan())
                                 drawRect(color = fillColor, topLeft = fill.topLeft, size = fill.size)
                             },
                 )
@@ -203,10 +198,10 @@ fun DeviceGridTile(
                 // color reads on both in every palette. The content is drawn twice instead, each
                 // copy colored for and clipped to its own side of the fill's edge. Only the first
                 // copy is exposed to accessibility services.
-                content(contentColor, Modifier.clipToFill(fillFraction, insideFill = false))
+                content(contentColor, Modifier.clipToFill(fillSpan, insideFill = false))
                 content(
                     MaterialTheme.colorScheme.onPrimaryContainer,
-                    Modifier.clearAndSetSemantics {}.clipToFill(fillFraction, insideFill = true),
+                    Modifier.clearAndSetSemantics {}.clipToFill(fillSpan, insideFill = true),
                 )
             } else {
                 content(contentColor, Modifier)
@@ -274,46 +269,34 @@ private fun TileContent(
 }
 
 /**
- * How much of a [FillLevel][DeviceTileVisualState.FillLevel] tile to fill, as a lambda so it's
- * read at draw time. A travelling shutter sweeps linearly from where it started to where it's
- * headed over the motion's own timing. Otherwise the fill eases to [visualState]'s percentage.
- * That animation is only created once the motion is over, so it starts from wherever the sweep
- * left off rather than from a target it was quietly chasing meanwhile.
+ * Which part of a [FillLevel][DeviceTileVisualState.FillLevel] tile to fill, as a lambda so it's
+ * read at draw time. A travelling shutter follows [rememberShutterTravelSpan]. Otherwise the fill
+ * eases to [visualState]'s percentage. That animation is only created once the motion is over, so
+ * it starts from wherever the travel left off rather than from a target it was quietly chasing
+ * meanwhile.
  */
 @Composable
-private fun fillFractionOf(
+private fun fillSpanOf(
     visualState: DeviceTileVisualState.FillLevel,
     motion: DeviceMotion?,
-): () -> Float {
-    val from = motion?.fromPercentage
-    val to = motion?.toPercentage
-    if (motion != null && from != null && to != null) {
-        val progress = rememberTimedProgress(motion.startedAtMillis, motion.durationMillis)
-        return { (from + (to - from) * progress.value).div(100f).coerceIn(0f, 1f) }
-    }
+): () -> TrackSpan {
+    val travel = motion?.let { rememberShutterTravelSpan(it) }
+    if (travel != null) return travel
     val animated =
         animateFloatAsState(
             targetValue = (visualState.percentage / 100f).coerceIn(0f, 1f),
             label = "device-tile-fill",
         )
-    return { animated.value }
-}
-
-/** The part of the tile a [fraction] fill covers. It grows from the start edge, which is the right
- * in an RTL layout. */
-private fun DrawScope.fillRect(fraction: Float): Rect {
-    val width = size.width * fraction
-    val left = if (layoutDirection == LayoutDirection.Rtl) size.width - width else 0f
-    return Rect(Offset(left, 0f), Size(width, size.height))
+    return { TrackSpan(0f, animated.value) }
 }
 
 /** Draws only the part of this content inside the fill ([insideFill]) or only the part outside it. */
 private fun Modifier.clipToFill(
-    fillFraction: () -> Float,
+    fillSpan: () -> TrackSpan,
     insideFill: Boolean,
 ): Modifier =
     drawWithContent {
-        val fill = fillRect(fillFraction())
+        val fill = trackSpanRect(fillSpan())
         clipRect(
             left = fill.left,
             top = fill.top,
@@ -323,13 +306,6 @@ private fun Modifier.clipToFill(
         ) {
             this@drawWithContent.drawContent()
         }
-    }
-
-private fun motionLabel(direction: MotionDirection): String =
-    when (direction) {
-        MotionDirection.OPENING -> "Opening…"
-        MotionDirection.CLOSING -> "Closing…"
-        MotionDirection.UNKNOWN -> "Moving…"
     }
 
 private const val MOTION_ICON_SCALE = 1.15f
