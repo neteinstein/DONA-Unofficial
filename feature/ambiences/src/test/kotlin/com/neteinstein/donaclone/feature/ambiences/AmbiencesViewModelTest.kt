@@ -4,6 +4,7 @@ import com.neteinstein.donaclone.core.common.Clock
 import com.neteinstein.donaclone.core.common.DonaFailure
 import com.neteinstein.donaclone.core.common.DonaResult
 import com.neteinstein.donaclone.core.domain.usecase.CheckFarFromHouseUseCase
+import com.neteinstein.donaclone.core.domain.usecase.ConfirmFarFromHouseUseCase
 import com.neteinstein.donaclone.core.domain.usecase.EstimateAmbienceRunTimeUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetAmbiencesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveAmbienceUpdatesUseCase
@@ -14,6 +15,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -37,6 +39,7 @@ class AmbiencesViewModelTest {
     private val estimateRunTime = mockk<EstimateAmbienceRunTimeUseCase>()
     private val observeAmbienceUpdates = mockk<ObserveAmbienceUpdatesUseCase>()
     private val checkFarFromHouse = mockk<CheckFarFromHouseUseCase>()
+    private val confirmFarFromHouse = mockk<ConfirmFarFromHouseUseCase>(relaxed = true)
     private val pushes = MutableSharedFlow<Ambience>()
 
     /** Pinned to the scheduler's virtual time, so run timing lines up with `advanceTimeBy`. */
@@ -60,7 +63,7 @@ class AmbiencesViewModelTest {
     }
 
     private fun createViewModel() =
-        AmbiencesViewModel(getAmbiences, triggerAmbience, estimateRunTime, observeAmbienceUpdates, clock, checkFarFromHouse)
+        AmbiencesViewModel(getAmbiences, triggerAmbience, estimateRunTime, observeAmbienceUpdates, clock, checkFarFromHouse, confirmFarFromHouse)
 
     private fun AmbiencesViewModel.isRunning(id: Int): Boolean = uiState.value.run { isRunning(ambiences.first { it.id == id }) }
 
@@ -204,6 +207,8 @@ class AmbiencesViewModelTest {
 
             assertNull(viewModel.uiState.value.pendingToggle)
             coVerify { triggerAmbience(movieNight, false) }
+            // Near the house there was nothing to say yes to.
+            verify(exactly = 0) { confirmFarFromHouse(any()) }
         }
 
     @Test
@@ -218,6 +223,12 @@ class AmbiencesViewModelTest {
             dispatcher.scheduler.runCurrent()
 
             assertEquals(far, viewModel.uiState.value.pendingToggle?.far)
+
+            viewModel.confirmToggle()
+            dispatcher.scheduler.runCurrent()
+
+            coVerify { triggerAmbience(movieNight, false) }
+            verify(exactly = 1) { confirmFarFromHouse(far) }
         }
 
     @Test
@@ -233,5 +244,6 @@ class AmbiencesViewModelTest {
 
             assertNull(viewModel.uiState.value.pendingToggle)
             coVerify(exactly = 0) { triggerAmbience(any(), any()) }
+            verify(exactly = 0) { confirmFarFromHouse(any()) }
         }
 }

@@ -5,6 +5,7 @@ import com.neteinstein.donaclone.core.common.Clock
 import com.neteinstein.donaclone.core.common.DonaFailure
 import com.neteinstein.donaclone.core.common.DonaResult
 import com.neteinstein.donaclone.core.domain.usecase.CheckFarFromHouseUseCase
+import com.neteinstein.donaclone.core.domain.usecase.ConfirmFarFromHouseUseCase
 import com.neteinstein.donaclone.core.domain.usecase.EndDeviceMotionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetCurrentSessionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetDeviceMotionUseCase
@@ -38,6 +39,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -69,6 +71,7 @@ class DevicesViewModelTest {
     private val observeRoomOrder = mockk<ObserveRoomOrderUseCase>()
     private val setRoomOrder = mockk<SetRoomOrderUseCase>()
     private val checkFarFromHouse = mockk<CheckFarFromHouseUseCase>()
+    private val confirmFarFromHouse = mockk<ConfirmFarFromHouseUseCase>(relaxed = true)
     private val updates = MutableSharedFlow<DeviceUpdate>()
 
     /** Wall clock pinned to the test scheduler's virtual time, so travel estimates line up with
@@ -123,6 +126,7 @@ class DevicesViewModelTest {
             SettleShutterMotionUseCase(motions),
             clock,
             checkFarFromHouse,
+            confirmFarFromHouse,
         )
 
     /** A shutter whose hub entry times a full 0-100% travel at 20 s. */
@@ -511,6 +515,8 @@ class DevicesViewModelTest {
 
             assertNull(viewModel.farFromHouseTap.value)
             coVerify(exactly = 1) { sendCommand(DeviceCommand.SetBinaryOutput(1, true)) }
+            // ...and the yes holds for the rest of the time the app is open.
+            verify(exactly = 1) { confirmFarFromHouse(farAway) }
         }
 
     @Test
@@ -528,6 +534,7 @@ class DevicesViewModelTest {
             assertTrue(viewModel.uiState.value.motions.isEmpty())
             assertEquals(40, viewModel.shutter(2).percentage)
             coVerify(exactly = 0) { sendCommand(any()) }
+            verify(exactly = 0) { confirmFarFromHouse(any()) }
         }
 
     @Test

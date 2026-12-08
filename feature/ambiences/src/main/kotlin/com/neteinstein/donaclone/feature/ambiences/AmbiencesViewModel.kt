@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.neteinstein.donaclone.core.common.Clock
 import com.neteinstein.donaclone.core.common.DonaResult
 import com.neteinstein.donaclone.core.domain.usecase.CheckFarFromHouseUseCase
+import com.neteinstein.donaclone.core.domain.usecase.ConfirmFarFromHouseUseCase
 import com.neteinstein.donaclone.core.domain.usecase.EstimateAmbienceRunTimeUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetAmbiencesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveAmbienceUpdatesUseCase
@@ -57,6 +58,7 @@ class AmbiencesViewModel(
     observeAmbienceUpdates: ObserveAmbienceUpdatesUseCase,
     private val clock: Clock,
     private val checkFarFromHouse: CheckFarFromHouseUseCase,
+    private val confirmFarFromHouse: ConfirmFarFromHouseUseCase,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(AmbiencesUiState())
     val uiState: StateFlow<AmbiencesUiState> = _uiState.asStateFlow()
@@ -90,9 +92,12 @@ class AmbiencesViewModel(
         }
     }
 
+    /** Runs or stops the pending scenario. Saying yes despite a far-from-house warning counts as
+     * confirming it, so it isn't warned about again while the app stays open. */
     fun confirmToggle() {
         val pending = _uiState.value.pendingToggle ?: return
         _uiState.update { it.copy(pendingToggle = null) }
+        pending.far?.let { confirmFarFromHouse(it) }
         toggle(pending.ambience)
     }
 

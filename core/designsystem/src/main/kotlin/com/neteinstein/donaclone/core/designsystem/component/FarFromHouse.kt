@@ -44,7 +44,8 @@ fun FarFromHouseDialog(
         text = {
             Text(
                 "You're about ${formatDistance(far.distanceMeters)} from the house. Control “$target” " +
-                    "anyway? The app asks in case it was tapped by accident.",
+                    "anyway? The app asks in case it was tapped by accident, and won't ask again " +
+                    "until you leave the app.",
             )
         },
         confirmButton = { TextButton(onClick = onConfirm) { Text("Send") } },

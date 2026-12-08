@@ -1,9 +1,11 @@
 package com.neteinstein.donaclone.core.domain.usecase
 
 import com.neteinstein.donaclone.core.domain.repository.AuthRepository
+import com.neteinstein.donaclone.core.domain.repository.FarFromHouseConfirmationRepository
 import com.neteinstein.donaclone.core.domain.repository.HouseRepository
 import com.neteinstein.donaclone.core.domain.repository.PhoneContextRepository
 import com.neteinstein.donaclone.core.model.AuthSession
+import com.neteinstein.donaclone.core.model.FarFromHouse
 import com.neteinstein.donaclone.core.model.GeoPoint
 import com.neteinstein.donaclone.core.model.House
 import io.mockk.coEvery
@@ -20,9 +22,11 @@ class CheckFarFromHouseUseCaseTest {
     private val authRepository = mockk<AuthRepository>()
     private val houseRepository = mockk<HouseRepository>()
     private val phoneContextRepository = mockk<PhoneContextRepository>()
-    private val useCase = CheckFarFromHouseUseCase(authRepository, houseRepository, phoneContextRepository)
+    private val confirmations = InMemoryConfirmations()
+    private val useCase = CheckFarFromHouseUseCase(authRepository, houseRepository, phoneContextRepository, confirmations)
 
     private val home = GeoPoint(38.7223, -9.1393)
+    private val acrossTown = GeoPoint(38.7369, -9.1427) // about 1.6 km from home
 
     @Before
     fun setUp() {
@@ -33,7 +37,7 @@ class CheckFarFromHouseUseCaseTest {
     @Test
     fun `across town is far, with the distance rounded to the metre`() =
         runTest {
-            coEvery { phoneContextRepository.recentLocation() } returns GeoPoint(38.7369, -9.1427) // about 1.6 km
+            coEvery { phoneContextRepository.recentLocation() } returns acrossTown
 
             val far = useCase()
 
@@ -81,4 +85,51 @@ class CheckFarFromHouseUseCaseTest {
 
             assertNull(useCase())
         }
+
+    @Test
+    fun `once the user says yes, the house isn't asked about again, without even looking up where the phone is`() =
+        runTest {
+            coEvery { phoneContextRepository.recentLocation() } returns acrossTown
+            val far = useCase()!!
+
+            ConfirmFarFromHouseUseCase(confirmations)(far)
+
+            assertNull(useCase())
+            coVerify(exactly = 1) { phoneContextRepository.recentLocation() }
+        }
+
+    @Test
+    fun `saying yes for one house doesn't cover another`() =
+        runTest {
+            coEvery { phoneContextRepository.recentLocation() } returns acrossTown
+            ConfirmFarFromHouseUseCase(confirmations)(FarFromHouse(houseName = "Beach house", distanceMeters = 5_000))
+
+            assertEquals("Home", useCase()?.houseName)
+        }
+
+    @Test
+    fun `leaving the app forgets the yes, so the next far tap asks again`() =
+        runTest {
+            coEvery { phoneContextRepository.recentLocation() } returns acrossTown
+            ConfirmFarFromHouseUseCase(confirmations)(useCase()!!)
+
+            ForgetFarFromHouseConfirmationUseCase(confirmations)()
+
+            assertEquals("Home", useCase()?.houseName)
+        }
+
+    /** Stands in for the app's one, which only remembers the last house said yes to. */
+    private class InMemoryConfirmations : FarFromHouseConfirmationRepository {
+        private var confirmed: String? = null
+
+        override fun isConfirmed(houseName: String) = confirmed == houseName
+
+        override fun confirm(houseName: String) {
+            confirmed = houseName
+        }
+
+        override fun clear() {
+            confirmed = null
+        }
+    }
 }

@@ -5,6 +5,7 @@ import com.neteinstein.donaclone.core.domain.usecase.CanInstallUpdatesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.CheckFarFromHouseUseCase
 import com.neteinstein.donaclone.core.domain.usecase.CheckForUpdateUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ClearDownloadedUpdateUseCase
+import com.neteinstein.donaclone.core.domain.usecase.ConfirmFarFromHouseUseCase
 import com.neteinstein.donaclone.core.domain.usecase.CreateUserUseCase
 import com.neteinstein.donaclone.core.domain.usecase.DeleteAppAutomationUseCase
 import com.neteinstein.donaclone.core.domain.usecase.DeleteAutomationUseCase
@@ -14,6 +15,7 @@ import com.neteinstein.donaclone.core.domain.usecase.DiscoverHousesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.DownloadUpdateUseCase
 import com.neteinstein.donaclone.core.domain.usecase.EndDeviceMotionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.EstimateAmbienceRunTimeUseCase
+import com.neteinstein.donaclone.core.domain.usecase.ForgetFarFromHouseConfirmationUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetActiveHouseUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetAmbiencesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetAppAutomationUseCase
@@ -86,6 +88,8 @@ val useCaseModule =
         factoryOf(::SetActiveHouseUseCase)
         factoryOf(::DiscoverHousesUseCase)
         factoryOf(::CheckFarFromHouseUseCase)
+        factoryOf(::ConfirmFarFromHouseUseCase)
+        factoryOf(::ForgetFarFromHouseConfirmationUseCase)
 
         factoryOf(::LoginUseCase)
         factoryOf(::LogoutUseCase)

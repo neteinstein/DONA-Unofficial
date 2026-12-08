@@ -2,6 +2,7 @@ package com.neteinstein.donaclone
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.neteinstein.donaclone.core.domain.usecase.ForgetFarFromHouseConfirmationUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveBiometricEnabledUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveConnectivityUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveDpuUnreachableUseCase
@@ -42,6 +43,7 @@ class MainActivityViewModel(
     private val retryConnection: RetryConnectionUseCase,
     private val setAppForeground: SetAppForegroundUseCase,
     observeUseWallpaperColors: ObserveUseWallpaperColorsUseCase,
+    private val forgetFarFromHouseConfirmation: ForgetFarFromHouseConfirmationUseCase,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(MainActivityUiState())
     val uiState: StateFlow<MainActivityUiState> = _uiState.asStateFlow()
@@ -80,11 +82,16 @@ class MainActivityViewModel(
     /** Call from an `ON_STOP` lifecycle event so re-opening/resuming the app requires another
      * fingerprint scan, matching "gates every app open/resume." Also tells the session-recovery
      * loop the app is no longer visible, so an unsolicited disconnect while backgrounded can't
-     * quietly exhaust its retry budget and log the user out before they return. */
-    fun onAppBackgrounded() {
+     * quietly exhaust its retry budget and log the user out before they return.
+     *
+     * Leaving the app also forgets a "yes, I mean it" given to a far-from-house tap, so the next
+     * one asks again — but not when the stop is only [changingConfigurations] (the activity being
+     * recreated for a rotation, say), which the user never sees as leaving. */
+    fun onAppBackgrounded(changingConfigurations: Boolean = false) {
         if (_uiState.value.biometricEnabled) {
             _uiState.update { it.copy(isLocked = true) }
         }
+        if (!changingConfigurations) forgetFarFromHouseConfirmation()
         setAppForeground(false)
     }
 

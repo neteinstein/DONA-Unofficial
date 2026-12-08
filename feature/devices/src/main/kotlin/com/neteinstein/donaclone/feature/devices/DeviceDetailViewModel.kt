@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.neteinstein.donaclone.core.common.DonaResult
 import com.neteinstein.donaclone.core.domain.usecase.CheckFarFromHouseUseCase
+import com.neteinstein.donaclone.core.domain.usecase.ConfirmFarFromHouseUseCase
 import com.neteinstein.donaclone.core.domain.usecase.EndDeviceMotionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetDevicesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetRoomsUseCase
@@ -54,11 +55,12 @@ class DeviceDetailViewModel(
     private val endDeviceMotion: EndDeviceMotionUseCase,
     private val settleShutterMotion: SettleShutterMotionUseCase,
     checkFarFromHouse: CheckFarFromHouseUseCase,
+    confirmFarFromHouse: ConfirmFarFromHouseUseCase,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(DeviceDetailUiState())
     val uiState: StateFlow<DeviceDetailUiState> = _uiState.asStateFlow()
 
-    private val farGate = FarFromHouseGate(checkFarFromHouse, viewModelScope)
+    private val farGate = FarFromHouseGate(checkFarFromHouse, confirmFarFromHouse, viewModelScope)
 
     /** A tap made far from the house, waiting for the user to confirm it was meant. */
     val farFromHouseTap: StateFlow<FarFromHouseTap?> = farGate.pending

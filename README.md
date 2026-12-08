@@ -27,8 +27,12 @@ account, and no telemetry involved.
   you're there and, if so, saves its location (which also asks for the phone's location
   permission). With both allowed, any tap that would control a device or run/stop a
   scenario from more than 1 km away asks for confirmation first, naming what was
-  tapped, so a pocket tap can't open the garage door from across town. Stopping a blind
-  or turning a garage door around that the app just set moving doesn't ask again.
+  tapped, so a pocket tap can't open the garage door from across town. Once you say yes
+  (to that dialog, or to running a scenario while it warns how far away you are), the
+  app takes you at your word for that house until it leaves the foreground; switching
+  away, locking the phone or closing the app makes the next far tap ask again (rotating
+  the screen doesn't). Stopping
+  a blind or turning a garage door around that the app just set moving doesn't ask.
   Without a saved location or location access, taps go straight through as before. The
   location can be set, updated or removed at any time by editing the house.
 - **App based automations**, which the phone runs rather than the hub, because the

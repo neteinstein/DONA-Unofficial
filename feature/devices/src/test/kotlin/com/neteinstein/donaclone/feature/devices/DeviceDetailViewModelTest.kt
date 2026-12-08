@@ -4,6 +4,7 @@ import com.neteinstein.donaclone.core.common.Clock
 import com.neteinstein.donaclone.core.common.DonaFailure
 import com.neteinstein.donaclone.core.common.DonaResult
 import com.neteinstein.donaclone.core.domain.usecase.CheckFarFromHouseUseCase
+import com.neteinstein.donaclone.core.domain.usecase.ConfirmFarFromHouseUseCase
 import com.neteinstein.donaclone.core.domain.usecase.EndDeviceMotionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetDevicesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetRoomsUseCase
@@ -25,6 +26,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -49,6 +51,7 @@ class DeviceDetailViewModelTest {
     private val observeDeviceUpdates = mockk<ObserveDeviceUpdatesUseCase>()
     private val observeActionConfirmationEnabled = mockk<ObserveActionConfirmationEnabledUseCase>()
     private val checkFarFromHouse = mockk<CheckFarFromHouseUseCase>()
+    private val confirmFarFromHouse = mockk<ConfirmFarFromHouseUseCase>(relaxed = true)
     private val updates = MutableSharedFlow<DeviceUpdate>()
     private val clock = Clock { dispatcher.scheduler.currentTime }
     private val motions = FakeDeviceMotionRepository()
@@ -84,6 +87,7 @@ class DeviceDetailViewModelTest {
             EndDeviceMotionUseCase(motions),
             SettleShutterMotionUseCase(motions),
             checkFarFromHouse,
+            confirmFarFromHouse,
         )
 
     /** A shutter whose hub entry times a full 0-100% travel at 20 s. */
@@ -247,6 +251,7 @@ class DeviceDetailViewModelTest {
             assertNull(viewModel.farFromHouseTap.value)
             assertEquals(0, viewModel.shutter.percentage)
             coVerify(exactly = 1) { sendCommand(DeviceCommand.SetShutterClosed(2)) }
+            verify(exactly = 1) { confirmFarFromHouse(far) }
         }
 
     @Test
@@ -262,5 +267,6 @@ class DeviceDetailViewModelTest {
 
             assertNull(viewModel.farFromHouseTap.value)
             coVerify(exactly = 0) { sendCommand(any()) }
+            verify(exactly = 0) { confirmFarFromHouse(any()) }
         }
 }

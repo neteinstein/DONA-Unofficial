@@ -1,6 +1,7 @@
 package com.neteinstein.donaclone.feature.devices
 
 import com.neteinstein.donaclone.core.domain.usecase.CheckFarFromHouseUseCase
+import com.neteinstein.donaclone.core.domain.usecase.ConfirmFarFromHouseUseCase
 import com.neteinstein.donaclone.core.model.FarFromHouse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -18,13 +19,15 @@ data class FarFromHouseTap(
 /**
  * Holds back a tap made far from the house until the user confirms it, in case it was a pocket
  * or a slip (see [CheckFarFromHouseUseCase]). Near the house, or when that can't be told, the tap
- * goes straight through as it always did.
+ * goes straight through as it always did. Once the user confirms one, the rest go straight
+ * through too until the app leaves the foreground (see [ConfirmFarFromHouseUseCase]).
  *
  * One per ViewModel, on its scope. The check runs on the caller's thread until it has to wait,
  * so a tap whose answer is already at hand acts within the call, like an unguarded one would.
  */
 internal class FarFromHouseGate(
     private val checkFarFromHouse: CheckFarFromHouseUseCase,
+    private val confirmFarFromHouse: ConfirmFarFromHouseUseCase,
     private val scope: CoroutineScope,
 ) {
     private val _pending = MutableStateFlow<FarFromHouseTap?>(null)
@@ -54,7 +57,9 @@ internal class FarFromHouseGate(
 
     fun confirm() {
         val action = heldBack
+        val tap = _pending.value
         clear()
+        tap?.let { confirmFarFromHouse(it.far) }
         action?.invoke()
     }
 
