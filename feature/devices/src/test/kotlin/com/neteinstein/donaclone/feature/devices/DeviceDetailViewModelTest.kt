@@ -85,7 +85,7 @@ class DeviceDetailViewModelTest {
             StartShutterMotionUseCase(motions, clock),
             StopShutterMotionUseCase(motions, clock),
             EndDeviceMotionUseCase(motions),
-            SettleShutterMotionUseCase(motions),
+            SettleShutterMotionUseCase(motions, clock),
             checkFarFromHouse,
             confirmFarFromHouse,
         )

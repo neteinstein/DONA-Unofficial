@@ -21,4 +21,15 @@ class FakeDeviceMotionRepository : DeviceMotionRepository {
     override fun end(key: Int) {
         motions.value -= key
     }
+
+    private val fullTravelMillis = mutableMapOf<Int, Long>()
+
+    override fun learnedFullTravelMillis(key: Int): Long? = fullTravelMillis[key]
+
+    override fun learnFullTravel(
+        key: Int,
+        millis: Long,
+    ) {
+        fullTravelMillis[key] = millis
+    }
 }

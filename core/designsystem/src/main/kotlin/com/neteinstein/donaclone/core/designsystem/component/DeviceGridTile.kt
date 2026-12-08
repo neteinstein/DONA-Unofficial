@@ -90,8 +90,7 @@ sealed interface DeviceTileVisualState {
  *
  * While [motion] is set the device is physically on its way somewhere because of a tap: the icon
  * pulses, the subtitle says which way it's going, a [FillLevel][DeviceTileVisualState.FillLevel]
- * fill sweeps toward where it's headed (or, with no travel time to go by, a band keeps sliding the
- * way it's heading until the hub reports where it got to; see [rememberShutterTravelSpan]), and a
+ * fill fills or empties toward where it's headed (see [rememberShutterTravelSpan]), and a
  * trailing [InterruptibleProgress] ring shows what the next tap does. The tile stays tappable throughout, since that next tap is how the user stops or
  * reverses it.
  *
