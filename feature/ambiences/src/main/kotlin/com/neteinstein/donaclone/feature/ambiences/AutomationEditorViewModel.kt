@@ -8,12 +8,17 @@ import com.neteinstein.donaclone.core.domain.usecase.GetAmbiencesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetAutomationDetailUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetDevicesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetRoomsUseCase
+import com.neteinstein.donaclone.core.domain.usecase.ObserveAutomationIconsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SaveAutomationUseCase
+import com.neteinstein.donaclone.core.domain.usecase.SetAutomationIconUseCase
+import com.neteinstein.donaclone.core.model.AutomationIcon
+import com.neteinstein.donaclone.core.model.AutomationRef
 import com.neteinstein.donaclone.core.model.Device
 import com.neteinstein.donaclone.core.model.Division
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -26,6 +31,9 @@ data class AutomationEditorUiState(
     val isSaving: Boolean = false,
     val isDeleting: Boolean = false,
     val name: String = "",
+    /** The icon the user picked for this scenario; null shows the default. Kept on the phone,
+     * not on the hub, and written when the scenario is saved. */
+    val icon: AutomationIcon? = null,
     val enabled: Boolean = false,
     val rooms: List<Division> = emptyList(),
     val devices: List<Device> = emptyList(),
@@ -76,14 +84,25 @@ class AutomationEditorViewModel(
     private val getAutomationDetail: GetAutomationDetailUseCase,
     private val saveAutomation: SaveAutomationUseCase,
     private val deleteAutomation: DeleteAutomationUseCase,
+    private val observeAutomationIcons: ObserveAutomationIconsUseCase,
+    private val setAutomationIcon: SetAutomationIconUseCase,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(AutomationEditorUiState(isEditing = ambienceId != null))
     val uiState: StateFlow<AutomationEditorUiState> = _uiState.asStateFlow()
 
     private var nextEntryId = 0L
 
+    // Set once the user picks an icon, so the stored one loading late can't overwrite the pick.
+    private var iconPicked = false
+
     init {
         refresh()
+        if (ambienceId != null) {
+            viewModelScope.launch {
+                val stored = observeAutomationIcons().first()[AutomationRef.HubScene(ambienceId)]
+                if (!iconPicked) _uiState.update { it.copy(icon = stored) }
+            }
+        }
     }
 
     fun refresh() {
@@ -126,6 +145,11 @@ class AutomationEditorViewModel(
     fun onNameChange(name: String) = _uiState.update { it.copy(name = name) }
 
     fun onEnabledChange(enabled: Boolean) = _uiState.update { it.copy(enabled = enabled) }
+
+    fun onIconChange(icon: AutomationIcon?) {
+        iconPicked = true
+        _uiState.update { it.copy(icon = icon) }
+    }
 
     fun startAdding(section: AutomationSection) = _uiState.update { it.copy(editingSection = section) }
 
@@ -188,7 +212,8 @@ class AutomationEditorViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isSaving = true) }
             when (val result = saveAutomation(ambienceId, draft)) {
-                is DonaResult.Success ->
+                is DonaResult.Success -> {
+                    setAutomationIcon(AutomationRef.HubScene(result.data), state.icon)
                     _uiState.update {
                         it.copy(
                             isSaving = false,
@@ -196,6 +221,7 @@ class AutomationEditorViewModel(
                             closeAfterMessage = true,
                         )
                     }
+                }
                 is DonaResult.Error ->
                     _uiState.update {
                         it.copy(
@@ -212,10 +238,12 @@ class AutomationEditorViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isDeleting = true) }
             when (val result = deleteAutomation(id)) {
-                is DonaResult.Success ->
+                is DonaResult.Success -> {
+                    setAutomationIcon(AutomationRef.HubScene(id), null)
                     _uiState.update {
                         it.copy(isDeleting = false, saveMessage = "Automation deleted.", closeAfterMessage = true)
                     }
+                }
                 is DonaResult.Error ->
                     _uiState.update {
                         it.copy(

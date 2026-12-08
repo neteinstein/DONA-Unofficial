@@ -5,6 +5,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import androidx.room.Room
 import com.neteinstein.donaclone.core.database.DonaDatabase
 import com.neteinstein.donaclone.core.database.prefs.ActionConfirmationPreferences
+import com.neteinstein.donaclone.core.database.prefs.AutomationIconPreferences
 import com.neteinstein.donaclone.core.database.prefs.BiometricPreferences
 import com.neteinstein.donaclone.core.database.prefs.DebugPreferences
 import com.neteinstein.donaclone.core.database.prefs.RoomsDisplayPreferences
@@ -34,5 +35,6 @@ val databaseModule =
         single { ActionConfirmationPreferences(androidContext().sessionDataStore) }
         single { RoomsDisplayPreferences(androidContext().sessionDataStore) }
         single { ShutterInversionPreferences(androidContext().sessionDataStore) }
+        single { AutomationIconPreferences(androidContext().sessionDataStore) }
         single { CredentialCipher() }
     }

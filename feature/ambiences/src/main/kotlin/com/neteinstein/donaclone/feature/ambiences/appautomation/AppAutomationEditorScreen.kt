@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -70,11 +71,13 @@ import com.neteinstein.donaclone.core.designsystem.component.LoadingState
 import com.neteinstein.donaclone.core.model.AppAction
 import com.neteinstein.donaclone.core.model.AppCondition
 import com.neteinstein.donaclone.core.model.AppTrigger
+import com.neteinstein.donaclone.core.model.AutomationIcon
 import com.neteinstein.donaclone.core.model.GeoPoint
 import com.neteinstein.donaclone.core.model.LocationTransition
 import com.neteinstein.donaclone.core.model.SunEvent
 import com.neteinstein.donaclone.core.model.TimeOfDay
 import com.neteinstein.donaclone.core.model.WifiTransition
+import com.neteinstein.donaclone.feature.ambiences.AutomationIconRow
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 import java.time.DayOfWeek
@@ -139,6 +142,7 @@ fun AppAutomationEditorRoute(
                 onDelete = viewModel::delete,
                 onRunNow = viewModel::runNow,
                 onNameChange = viewModel::setName,
+                onIconChange = viewModel::setIcon,
                 onEnabledChange = viewModel::setEnabled,
                 onTriggerKindChange = viewModel::setTriggerKind,
                 onLocationTransitionChange = viewModel::setLocationTransition,
@@ -186,6 +190,7 @@ data class AppAutomationEditorCallbacks(
     val onDelete: () -> Unit,
     val onRunNow: () -> Unit,
     val onNameChange: (String) -> Unit,
+    val onIconChange: (AutomationIcon?) -> Unit = {},
     val onEnabledChange: (Boolean) -> Unit,
     val onTriggerKindChange: (TriggerKind) -> Unit,
     val onLocationTransitionChange: (LocationTransition) -> Unit,
@@ -327,6 +332,11 @@ fun AppAutomationEditorScreen(
                 placeholder = { state.trigger?.let { Text(AppAutomationText.defaultName(it)) } },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
+            )
+            AutomationIconRow(
+                icon = state.icon,
+                defaultIcon = state.trigger?.let(::iconFor) ?: Icons.Filled.Schedule,
+                onIconChange = callbacks.onIconChange,
             )
 
             SectionTitle("When")

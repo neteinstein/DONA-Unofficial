@@ -11,7 +11,7 @@ import org.koin.dsl.module
 val ambiencesModule =
     module {
         viewModelOf(::AmbiencesViewModel)
-        viewModel { (ambienceId: Int?) -> AutomationEditorViewModel(ambienceId, get(), get(), get(), get(), get(), get()) }
+        viewModel { (ambienceId: Int?) -> AutomationEditorViewModel(ambienceId, get(), get(), get(), get(), get(), get(), get(), get()) }
         viewModelOf(::AppAutomationListViewModel)
         viewModel { (automationId: Long?) ->
             AppAutomationEditorViewModel(
@@ -27,6 +27,8 @@ val ambiencesModule =
                 getCurrentLocation = get(),
                 getCurrentWifiSsid = get(),
                 getNextTriggerTime = get(),
+                observeAutomationIcons = get(),
+                setAutomationIcon = get(),
             )
         }
     }

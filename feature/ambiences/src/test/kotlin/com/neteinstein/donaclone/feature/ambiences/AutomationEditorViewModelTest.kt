@@ -7,11 +7,15 @@ import com.neteinstein.donaclone.core.domain.usecase.GetAmbiencesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetAutomationDetailUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetDevicesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetRoomsUseCase
+import com.neteinstein.donaclone.core.domain.usecase.ObserveAutomationIconsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SaveAutomationUseCase
+import com.neteinstein.donaclone.core.domain.usecase.SetAutomationIconUseCase
 import com.neteinstein.donaclone.core.model.ActionDraft
 import com.neteinstein.donaclone.core.model.Ambience
 import com.neteinstein.donaclone.core.model.AmbienceConditionType
 import com.neteinstein.donaclone.core.model.AutomationDetail
+import com.neteinstein.donaclone.core.model.AutomationIcon
+import com.neteinstein.donaclone.core.model.AutomationRef
 import com.neteinstein.donaclone.core.model.ConditionDraft
 import com.neteinstein.donaclone.core.model.Device
 import com.neteinstein.donaclone.core.model.Division
@@ -19,9 +23,11 @@ import com.neteinstein.donaclone.core.model.TriggerDraft
 import com.neteinstein.donaclone.core.model.TriggerType
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -43,6 +49,8 @@ class AutomationEditorViewModelTest {
     private val getAutomationDetail = mockk<GetAutomationDetailUseCase>()
     private val saveAutomation = mockk<SaveAutomationUseCase>()
     private val deleteAutomation = mockk<DeleteAutomationUseCase>()
+    private val observeAutomationIcons = mockk<ObserveAutomationIconsUseCase>()
+    private val setAutomationIcon = mockk<SetAutomationIconUseCase>(relaxed = true)
 
     private val kitchen = Division(id = 1, name = "Kitchen", floor = 0)
     private val light = Device.BinaryOutput(id = 1, name = "Kitchen light", roomId = 1, isOn = false)
@@ -53,6 +61,7 @@ class AutomationEditorViewModelTest {
         coEvery { getRooms() } returns DonaResult.Success(listOf(kitchen))
         coEvery { getDevices() } returns DonaResult.Success(listOf(light))
         coEvery { getAutomationDetail(any()) } returns DonaResult.Success(AutomationDetail())
+        every { observeAutomationIcons() } returns flowOf(emptyMap())
     }
 
     @After
@@ -61,7 +70,17 @@ class AutomationEditorViewModelTest {
     }
 
     private fun createViewModel(ambienceId: Int? = null) =
-        AutomationEditorViewModel(ambienceId, getRooms, getDevices, getAmbiences, getAutomationDetail, saveAutomation, deleteAutomation)
+        AutomationEditorViewModel(
+            ambienceId,
+            getRooms,
+            getDevices,
+            getAmbiences,
+            getAutomationDetail,
+            saveAutomation,
+            deleteAutomation,
+            observeAutomationIcons,
+            setAutomationIcon,
+        )
 
     @Test
     fun `a new draft cannot be saved without a name or a trigger`() =
@@ -185,6 +204,41 @@ class AutomationEditorViewModelTest {
 
             coVerify { saveAutomation(7, any()) }
             assertEquals("Automation updated.", viewModel.uiState.value.saveMessage)
+        }
+
+    @Test
+    fun `an existing scenario shows its stored icon and saving keeps the newly picked one`() =
+        runTest(dispatcher) {
+            val movieNight = Ambience(id = 7, name = "Movie night", isPlaying = false, enabled = true)
+            coEvery { getAmbiences() } returns DonaResult.Success(listOf(movieNight))
+            coEvery { saveAutomation(7, any()) } returns DonaResult.Success(7)
+            every { observeAutomationIcons() } returns flowOf(mapOf(AutomationRef.HubScene(7) to AutomationIcon.MOVIE))
+
+            val viewModel = createViewModel(ambienceId = 7)
+            dispatcher.scheduler.advanceUntilIdle()
+            assertEquals(AutomationIcon.MOVIE, viewModel.uiState.value.icon)
+
+            viewModel.onIconChange(AutomationIcon.BLINDS)
+            viewModel.save()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            coVerify { setAutomationIcon(AutomationRef.HubScene(7), AutomationIcon.BLINDS) }
+        }
+
+    @Test
+    fun `a new scenario's icon is stored under the id the hub gave it`() =
+        runTest(dispatcher) {
+            coEvery { saveAutomation(null, any()) } returns DonaResult.Success(42)
+            val viewModel = createViewModel()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            viewModel.onNameChange("Lights off")
+            viewModel.onIconChange(AutomationIcon.LIGHT)
+            viewModel.addEntry(AutomationSection.TRIGGERS, AutomationEntryDraft(id = 0, type = AutomationEntryType.BY_DEVICE, device = light))
+            viewModel.save()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            coVerify { setAutomationIcon(AutomationRef.HubScene(42), AutomationIcon.LIGHT) }
         }
 
     @Test

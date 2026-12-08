@@ -46,6 +46,16 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      # Robolectric downloads its Android runtime jars from Maven Central while the tests run,
+      # outside Gradle's own caching and retries, so one dropped connection fails every
+      # Robolectric test in the job. Keep them between runs instead.
+      - name: Cache Robolectric runtime jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: robolectric-
+
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest --stacktrace
 
@@ -72,6 +82,16 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+
+      # Robolectric downloads its Android runtime jars from Maven Central while the tests run,
+      # outside Gradle's own caching and retries, so one dropped connection fails every
+      # Robolectric test in the job. Keep them between runs instead.
+      - name: Cache Robolectric runtime jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: robolectric-
 
       - name: Generate coverage report
         run: ./gradlew koverXmlReport koverHtmlReport --stacktrace

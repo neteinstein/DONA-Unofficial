@@ -2,6 +2,7 @@ package com.neteinstein.donaclone.feature.ambiences.appautomation
 
 import app.cash.turbine.test
 import com.neteinstein.donaclone.core.domain.usecase.ObserveAppAutomationsUseCase
+import com.neteinstein.donaclone.core.domain.usecase.ObserveAutomationIconsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SetAppAutomationEnabledUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SyncAppAutomationsUseCase
 import com.neteinstein.donaclone.core.model.AppAction
@@ -14,6 +15,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -28,6 +30,7 @@ class AppAutomationListViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val stored = MutableStateFlow<List<AppAutomation>>(emptyList())
     private val observeAppAutomations = mockk<ObserveAppAutomationsUseCase> { every { this@mockk.invoke() } returns stored }
+    private val observeAutomationIcons = mockk<ObserveAutomationIconsUseCase> { every { this@mockk.invoke() } returns flowOf(emptyMap()) }
     private val setAppAutomationEnabled = mockk<SetAppAutomationEnabledUseCase>(relaxed = true)
     private val syncAppAutomations = mockk<SyncAppAutomationsUseCase>(relaxed = true)
 
@@ -50,7 +53,7 @@ class AppAutomationListViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun createViewModel() = AppAutomationListViewModel(observeAppAutomations, setAppAutomationEnabled, syncAppAutomations)
+    private fun createViewModel() = AppAutomationListViewModel(observeAppAutomations, observeAutomationIcons, setAppAutomationEnabled, syncAppAutomations)
 
     @Test
     fun `lists the open house's app automations as they change`() =

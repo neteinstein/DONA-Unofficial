@@ -385,5 +385,18 @@ private fun DeviceCell(
         onClick = onClick,
         onLongClick = { onOpenDeviceDetail(device.id) },
         motion = motion,
+        lit = isLitLamp(device),
     )
 }
+
+/** A light or dimmer that's currently giving light, so its tile shows the bulb lit. */
+private fun isLitLamp(device: Device): Boolean =
+    when (deviceCategoryOf(device)) {
+        DeviceCategory.LIGHT, DeviceCategory.DIMMER ->
+            when (device) {
+                is Device.BinaryOutput -> device.isOn
+                is Device.Dimmer -> device.percentage > 0
+                else -> false
+            }
+        else -> false
+    }

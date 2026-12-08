@@ -12,14 +12,18 @@ import com.neteinstein.donaclone.core.domain.usecase.GetCurrentSessionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetCurrentWifiSsidUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetDevicesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetNextTriggerTimeUseCase
+import com.neteinstein.donaclone.core.domain.usecase.ObserveAutomationIconsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.RunAppAutomationUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SaveAppAutomationUseCase
+import com.neteinstein.donaclone.core.domain.usecase.SetAutomationIconUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SyncAppAutomationsUseCase
 import com.neteinstein.donaclone.core.model.Ambience
 import com.neteinstein.donaclone.core.model.AppAction
 import com.neteinstein.donaclone.core.model.AppAutomation
 import com.neteinstein.donaclone.core.model.AppCondition
 import com.neteinstein.donaclone.core.model.AppTrigger
+import com.neteinstein.donaclone.core.model.AutomationIcon
+import com.neteinstein.donaclone.core.model.AutomationRef
 import com.neteinstein.donaclone.core.model.Device
 import com.neteinstein.donaclone.core.model.GeoPoint
 import com.neteinstein.donaclone.core.model.LocationTransition
@@ -31,6 +35,7 @@ import com.neteinstein.donaclone.core.model.WifiTransition
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
@@ -41,6 +46,8 @@ data class AppAutomationEditorUiState(
     val isLoading: Boolean = true,
     val isNew: Boolean = true,
     val name: String = "",
+    /** The icon the user picked for the Automations list; null shows the trigger's own icon. */
+    val icon: AutomationIcon? = null,
     val enabled: Boolean = true,
     val houseName: String = "",
     val triggerKind: TriggerKind = TriggerKind.LOCATION,
@@ -114,6 +121,8 @@ class AppAutomationEditorViewModel(
     private val getCurrentLocation: GetCurrentLocationUseCase,
     private val getCurrentWifiSsid: GetCurrentWifiSsidUseCase,
     private val getNextTriggerTime: GetNextTriggerTimeUseCase,
+    private val observeAutomationIcons: ObserveAutomationIconsUseCase,
+    private val setAutomationIcon: SetAutomationIconUseCase,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(AppAutomationEditorUiState())
     val uiState: StateFlow<AppAutomationEditorUiState> = _uiState.asStateFlow()
@@ -122,7 +131,8 @@ class AppAutomationEditorViewModel(
         viewModelScope.launch {
             val existing = automationId?.let { getAppAutomation(it) }
             if (existing != null) {
-                edit { existing.toUiState(it) }
+                val icon = observeAutomationIcons().first()[AutomationRef.OnPhone(existing.id)]
+                edit { existing.toUiState(it).copy(icon = icon) }
             } else {
                 edit { it.copy(houseName = getCurrentSession()?.houseName.orEmpty()) }
             }
@@ -132,6 +142,8 @@ class AppAutomationEditorViewModel(
     }
 
     fun setName(name: String) = edit { it.copy(name = name) }
+
+    fun setIcon(icon: AutomationIcon?) = edit { it.copy(icon = icon) }
 
     fun setTriggerKind(kind: TriggerKind) = edit { it.copy(triggerKind = kind) }
 
@@ -210,7 +222,10 @@ class AppAutomationEditorViewModel(
         edit { it.copy(isSaving = true) }
         viewModelScope.launch {
             when (val result = saveAppAutomation(automation)) {
-                is DonaResult.Success -> edit { it.copy(isSaving = false, isDone = true) }
+                is DonaResult.Success -> {
+                    setAutomationIcon(AutomationRef.OnPhone(result.data), state.icon)
+                    edit { it.copy(isSaving = false, isDone = true) }
+                }
                 is DonaResult.Error -> edit { it.copy(isSaving = false, message = result.failure.message ?: "Couldn't save") }
             }
         }
@@ -220,6 +235,7 @@ class AppAutomationEditorViewModel(
         val id = automationId ?: return edit { it.copy(isDone = true) }
         viewModelScope.launch {
             deleteAppAutomation(id)
+            setAutomationIcon(AutomationRef.OnPhone(id), null)
             edit { it.copy(isDone = true) }
         }
     }

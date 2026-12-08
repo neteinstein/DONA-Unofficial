@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeviceUnknown
 import androidx.compose.material.icons.filled.DoorFront
 import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.VerticalAlignCenter
 import androidx.compose.material3.AlertDialog
@@ -65,6 +66,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.neteinstein.donaclone.core.model.AutomationIcon
 import com.neteinstein.donaclone.core.model.Device
 import com.neteinstein.donaclone.core.model.Division
 import org.koin.androidx.compose.koinViewModel
@@ -81,6 +83,7 @@ fun AutomationEditorRoute(
     AutomationEditorScreen(
         uiState = uiState,
         onNameChange = viewModel::onNameChange,
+        onIconChange = viewModel::onIconChange,
         onEnabledChange = viewModel::onEnabledChange,
         onStartAdding = viewModel::startAdding,
         onCancelAdding = viewModel::cancelAdding,
@@ -120,6 +123,7 @@ fun AutomationEditorScreen(
     onDelete: () -> Unit = {},
     onConsumeSaveMessage: () -> Unit,
     onClose: () -> Unit,
+    onIconChange: (AutomationIcon?) -> Unit = {},
 ) {
     val editingSection = uiState.editingSection
     if (editingSection != null) {
@@ -237,7 +241,11 @@ fun AutomationEditorScreen(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
             )
-            Spacer(Modifier.height(12.dp))
+            AutomationIconRow(
+                icon = uiState.icon,
+                defaultIcon = Icons.Filled.PlayCircle,
+                onIconChange = onIconChange,
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (uiState.enabled) "Enabled" else "Disabled", color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(8.dp))

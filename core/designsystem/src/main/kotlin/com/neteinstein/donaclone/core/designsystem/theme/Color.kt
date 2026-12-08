@@ -23,6 +23,12 @@ val DonaGreenDarkOnSecondary = Color(0xFF1F352A)
 val DonaGreenDarkSecondaryContainer = Color(0xFF364B3F)
 val DonaGreenDarkOnSecondaryContainer = Color(0xFFD0E8D8)
 
+// Tertiary: a blue-teal companion to the greens, used for the phone's own automations.
+val DonaGreenDarkTertiary = Color(0xFFA3CDDE)
+val DonaGreenDarkOnTertiary = Color(0xFF033543)
+val DonaGreenDarkTertiaryContainer = Color(0xFF224C5A)
+val DonaGreenDarkOnTertiaryContainer = Color(0xFFBEE9FB)
+
 val DonaGreenLightBackground = Color(0xFFF5FBF5)
 val DonaGreenLightSurfaceContainerLowest = Color(0xFFFFFFFF)
 val DonaGreenLightSurfaceContainerLow = Color(0xFFEFF5EF)
@@ -42,6 +48,18 @@ val DonaGreenLightSecondary = Color(0xFF4E6356)
 val DonaGreenLightOnSecondary = Color(0xFFFFFFFF)
 val DonaGreenLightSecondaryContainer = Color(0xFFD0E8D8)
 val DonaGreenLightOnSecondaryContainer = Color(0xFF0B1F15)
+
+// A lit lamp on a device tile: warm-white bulb with a yellow halo on the dark green fill (the
+// website's colours), amber with a softer halo on the light theme's pale green.
+val DonaLampLit = Color(0xFFFFF3C4)
+val DonaLampGlow = Color(0x99FFE996)
+val DonaLampLitOnLight = Color(0xFF8C5D00)
+val DonaLampGlowOnLight = Color(0x66FFC94D)
+
+val DonaGreenLightTertiary = Color(0xFF3B6472)
+val DonaGreenLightOnTertiary = Color(0xFFFFFFFF)
+val DonaGreenLightTertiaryContainer = Color(0xFFBEE9FB)
+val DonaGreenLightOnTertiaryContainer = Color(0xFF001F28)
 
 val DonaRed40 = Color(0xFFBA1A1A)
 val DonaRed80 = Color(0xFFFFB4AB)

@@ -37,12 +37,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.neteinstein.donaclone.core.designsystem.theme.DonaLampGlow
+import com.neteinstein.donaclone.core.designsystem.theme.DonaLampGlowOnLight
+import com.neteinstein.donaclone.core.designsystem.theme.DonaLampLit
+import com.neteinstein.donaclone.core.designsystem.theme.DonaLampLitOnLight
 import com.neteinstein.donaclone.core.model.DeviceMotion
 import com.neteinstein.donaclone.core.model.shutterStateLabel
 
@@ -90,6 +95,9 @@ sealed interface DeviceTileVisualState {
  * trailing [InterruptibleProgress] ring shows what the next tap does. The tile stays tappable throughout, since that next tap is how the user stops or
  * reverses it.
  *
+ * When [lit] is set (a lamp that's on), the bulb icon turns warm white with a soft halo and the
+ * fill brightens slightly; on a dimmer that applies only to the part of the icon inside the fill.
+ *
  * Content colors always come from the "on" role of the surface right beneath them. Wallpaper-derived
  * palettes vary (a monochrome one makes `primaryContainer` light gray in dark theme), so a fill
  * tile's content changes color where the fill passes under it; see [clipToFill].
@@ -105,6 +113,7 @@ fun DeviceGridTile(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     motion: DeviceMotion? = null,
+    lit: Boolean = false,
 ) {
     val activeMotion = motion?.takeIf { online }
     val interrupt = activeMotion?.let { if (it.tapReverses) InterruptAction.REVERSE else InterruptAction.STOP }
@@ -141,7 +150,9 @@ fun DeviceGridTile(
         shape = RoundedCornerShape(percent = 50),
         colors = CardDefaults.cardColors(containerColor = containerColor),
     ) {
-        val fillBrush = rememberFillBrush()
+        val glowing = lit && online
+        val fillBrush = rememberFillBrush(brighter = glowing)
+        val lamp = if (glowing) rememberLampColors() else null
         Box(
             modifier =
                 Modifier
@@ -181,12 +192,14 @@ fun DeviceGridTile(
             fun content(
                 color: Color,
                 modifier: Modifier,
+                lampLit: LampColors? = null,
             ) = TileContent(
                 name = name,
                 subtitle = subtitle,
                 icon = icon,
                 iconScale = { iconPulse?.value ?: 1f },
                 color = color,
+                lamp = lampLit,
                 motion = activeMotion,
                 interrupt = interrupt,
                 modifier = modifier.fillMaxSize(),
@@ -213,9 +226,10 @@ fun DeviceGridTile(
                 content(
                     MaterialTheme.colorScheme.onPrimaryContainer,
                     Modifier.clearAndSetSemantics {}.clipToFill(fillSpan, insideFill = true),
+                    lampLit = lamp,
                 )
             } else {
-                content(contentColor, Modifier)
+                content(contentColor, Modifier, lampLit = lamp)
             }
         }
     }
@@ -229,6 +243,7 @@ private fun TileContent(
     icon: ImageVector,
     iconScale: () -> Float,
     color: Color,
+    lamp: LampColors?,
     motion: DeviceMotion?,
     interrupt: InterruptAction?,
     modifier: Modifier = Modifier,
@@ -240,10 +255,11 @@ private fun TileContent(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = color,
+            tint = lamp?.icon ?: color,
             modifier =
                 Modifier
                     .size(22.dp)
+                    .then(if (lamp != null) Modifier.lampGlow(lamp.glow) else Modifier)
                     .graphicsLayer {
                         val scale = iconScale()
                         scaleX = scale
@@ -331,12 +347,45 @@ private fun Modifier.clipToFill(
  * switched-on tile's background and a dimmer/shutter's level fill so both read as the same thing.
  */
 @Composable
-private fun rememberFillBrush(): Brush {
-    val end = MaterialTheme.colorScheme.primaryContainer
-    return remember(end) { Brush.horizontalGradient(listOf(lerp(end, Color.Black, FILL_SHADE), end)) }
+private fun rememberFillBrush(brighter: Boolean): Brush {
+    val container = MaterialTheme.colorScheme.primaryContainer
+    // A lit lamp's tile is a touch brighter toward the trailing edge, as if lit from inside.
+    val end = if (brighter) lerp(container, MaterialTheme.colorScheme.primary, LIT_BRIGHTEN) else container
+    return remember(container, end) { Brush.horizontalGradient(listOf(lerp(container, Color.Black, FILL_SHADE), end)) }
 }
+
+/** The warm icon color and halo of a lamp that's on. */
+private data class LampColors(
+    val icon: Color,
+    val glow: Color,
+)
+
+/**
+ * A pale warm-white bulb with a soft yellow halo, as on the project website. On a light
+ * `primaryContainer` (light theme) pale white wouldn't read, so the bulb turns amber instead.
+ */
+@Composable
+private fun rememberLampColors(): LampColors {
+    val lightContainer = MaterialTheme.colorScheme.primaryContainer.luminance() > LIGHT_CONTAINER_LUMINANCE
+    return remember(lightContainer) {
+        if (lightContainer) LampColors(DonaLampLitOnLight, DonaLampGlowOnLight) else LampColors(DonaLampLit, DonaLampGlow)
+    }
+}
+
+/** A radial halo behind a lit bulb, spilling a little past the icon's own bounds. */
+private fun Modifier.lampGlow(glow: Color): Modifier =
+    drawBehind {
+        val radius = size.minDimension * GLOW_RADIUS_FACTOR
+        drawCircle(
+            brush = Brush.radialGradient(listOf(glow, Color.Transparent), center = center, radius = radius),
+            radius = radius,
+        )
+    }
 
 private val TILE_HEIGHT = 56.dp
 private const val FILL_SHADE = 0.1f
+private const val LIT_BRIGHTEN = 0.12f
+private const val LIGHT_CONTAINER_LUMINANCE = 0.5f
+private const val GLOW_RADIUS_FACTOR = 0.95f
 private const val MOTION_ICON_SCALE = 1.15f
 private const val MOTION_PULSE_MILLIS = 700

@@ -222,7 +222,7 @@ private fun DeviceDetailContent(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = iconFor(category),
+                imageVector = iconFor(device),
                 contentDescription = null,
                 tint = colors.onContainer,
                 modifier = Modifier.size(48.dp),

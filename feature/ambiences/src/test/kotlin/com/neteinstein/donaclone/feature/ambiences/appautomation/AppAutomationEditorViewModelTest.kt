@@ -10,8 +10,10 @@ import com.neteinstein.donaclone.core.domain.usecase.GetCurrentSessionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetCurrentWifiSsidUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetDevicesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetNextTriggerTimeUseCase
+import com.neteinstein.donaclone.core.domain.usecase.ObserveAutomationIconsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.RunAppAutomationUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SaveAppAutomationUseCase
+import com.neteinstein.donaclone.core.domain.usecase.SetAutomationIconUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SyncAppAutomationsUseCase
 import com.neteinstein.donaclone.core.model.Ambience
 import com.neteinstein.donaclone.core.model.AppAction
@@ -19,6 +21,8 @@ import com.neteinstein.donaclone.core.model.AppAutomation
 import com.neteinstein.donaclone.core.model.AppCondition
 import com.neteinstein.donaclone.core.model.AppTrigger
 import com.neteinstein.donaclone.core.model.AuthSession
+import com.neteinstein.donaclone.core.model.AutomationIcon
+import com.neteinstein.donaclone.core.model.AutomationRef
 import com.neteinstein.donaclone.core.model.Device
 import com.neteinstein.donaclone.core.model.DeviceCommand
 import com.neteinstein.donaclone.core.model.DeviceStateCheck
@@ -37,6 +41,7 @@ import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -64,6 +69,8 @@ class AppAutomationEditorViewModelTest {
     private val getCurrentLocation = mockk<GetCurrentLocationUseCase>()
     private val getCurrentWifiSsid = mockk<GetCurrentWifiSsidUseCase>()
     private val getNextTriggerTime = mockk<GetNextTriggerTimeUseCase>()
+    private val observeAutomationIcons = mockk<ObserveAutomationIconsUseCase>()
+    private val setAutomationIcon = mockk<SetAutomationIconUseCase>(relaxed = true)
 
     private val home = GeoPoint(38.7223, -9.1393)
     private val hallLight = Device.BinaryOutput(id = 7, name = "Hall light", isOn = false)
@@ -79,6 +86,7 @@ class AppAutomationEditorViewModelTest {
         coEvery { getCurrentLocation() } returns home
         every { getNextTriggerTime(any()) } returns 1_000L
         coEvery { saveAppAutomation(any()) } returns DonaResult.Success(1L)
+        every { observeAutomationIcons() } returns flowOf(emptyMap())
     }
 
     @After
@@ -100,6 +108,8 @@ class AppAutomationEditorViewModelTest {
             getCurrentLocation = getCurrentLocation,
             getCurrentWifiSsid = getCurrentWifiSsid,
             getNextTriggerTime = getNextTriggerTime,
+            observeAutomationIcons = observeAutomationIcons,
+            setAutomationIcon = setAutomationIcon,
         )
 
     @Test
@@ -143,6 +153,23 @@ class AppAutomationEditorViewModelTest {
                 )
             }
             assertTrue(viewModel.uiState.value.isDone)
+        }
+
+    @Test
+    fun `the picked icon is stored under the saved automation's id`() =
+        runTest(dispatcher) {
+            coEvery { saveAppAutomation(any()) } returns DonaResult.Success(5L)
+            val viewModel = createViewModel()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            viewModel.useCurrentLocation()
+            dispatcher.scheduler.advanceUntilIdle()
+            viewModel.setIcon(AutomationIcon.GARAGE)
+            viewModel.addAction(AppAction.ControlDevice("Hall light", DeviceCommand.SetBinaryOutput(7, turnOn = true)))
+            viewModel.save()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            coVerify { setAutomationIcon(AutomationRef.OnPhone(5L), AutomationIcon.GARAGE) }
         }
 
     @Test

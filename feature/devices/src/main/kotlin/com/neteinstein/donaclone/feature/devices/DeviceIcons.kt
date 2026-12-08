@@ -2,6 +2,7 @@ package com.neteinstein.donaclone.feature.devices
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Blinds
+import androidx.compose.material.icons.filled.BlindsClosed
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.DeviceUnknown
 import androidx.compose.material.icons.filled.DoorFront
@@ -118,7 +119,18 @@ private fun categoryForLabel(label: String): DeviceCategory? =
         else -> null
     }
 
-fun iconFor(device: Device): ImageVector = iconFor(deviceCategoryOf(device))
+/**
+ * The icon for [device]'s category, except that a shutter/blind shows its state: drawn shut
+ * when it's fully closed, open otherwise (any amount open reads as open, matching its label).
+ */
+fun iconFor(device: Device): ImageVector {
+    val category = deviceCategoryOf(device)
+    return if (category == DeviceCategory.SHUTTER && device is Device.Shutter && device.percentage <= 0) {
+        Icons.Filled.BlindsClosed
+    } else {
+        iconFor(category)
+    }
+}
 
 fun iconFor(category: DeviceCategory): ImageVector =
     when (category) {
