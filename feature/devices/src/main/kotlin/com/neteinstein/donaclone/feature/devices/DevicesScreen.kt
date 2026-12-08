@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import com.neteinstein.donaclone.core.designsystem.component.EmptyState
 import com.neteinstein.donaclone.core.designsystem.component.ErrorState
+import com.neteinstein.donaclone.core.designsystem.component.FarFromHouseDialog
 import com.neteinstein.donaclone.core.designsystem.component.LoadingState
 import com.neteinstein.donaclone.core.model.Device
 import com.neteinstein.donaclone.core.model.DeviceDisplayItem
@@ -56,6 +57,16 @@ fun DevicesRoute(
         onToggleAllRooms = { viewModel.toggleAllRooms(uiState.homeDisplayItemsByRoom) },
         onMoveRoom = viewModel::onMoveRoom,
     )
+
+    val farTap by viewModel.farFromHouseTap.collectAsState()
+    farTap?.let { tap ->
+        FarFromHouseDialog(
+            target = tap.target,
+            far = tap.far,
+            onConfirm = viewModel::confirmFarFromHouseTap,
+            onDismiss = viewModel::dismissFarFromHouseTap,
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

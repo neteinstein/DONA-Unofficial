@@ -32,6 +32,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -41,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.neteinstein.donaclone.core.designsystem.component.ErrorState
+import com.neteinstein.donaclone.core.designsystem.component.FarFromHouseDialog
 import com.neteinstein.donaclone.core.designsystem.component.LoadingState
 import com.neteinstein.donaclone.core.designsystem.component.PercentageSlider
 import com.neteinstein.donaclone.core.designsystem.component.ShutterTravelBar
@@ -59,18 +62,37 @@ fun DeviceDetailRoute(
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
-    DeviceDetailScreen(
-        uiState = uiState,
-        onBack = onBack,
-        onRetry = viewModel::refresh,
-        onToggleBinaryOutput = viewModel::toggleBinaryOutput,
-        onFirePulse = viewModel::firePulse,
-        onOpenShutter = viewModel::openShutter,
-        onCloseShutter = viewModel::closeShutter,
-        onStopShutter = viewModel::stopShutter,
-        onShutterPercentage = viewModel::setShutterPercentage,
-        onDimmerPercentage = viewModel::setDimmerPercentage,
-    )
+    // A slider let go of far from the house keeps showing where it was dragged while the move is
+    // held back. If the user then cancels, starting the screen afresh puts it back where the
+    // device really is.
+    var cancelledFarTaps by remember { mutableIntStateOf(0) }
+    key(cancelledFarTaps) {
+        DeviceDetailScreen(
+            uiState = uiState,
+            onBack = onBack,
+            onRetry = viewModel::refresh,
+            onToggleBinaryOutput = viewModel::toggleBinaryOutput,
+            onFirePulse = viewModel::firePulse,
+            onOpenShutter = viewModel::openShutter,
+            onCloseShutter = viewModel::closeShutter,
+            onStopShutter = viewModel::stopShutter,
+            onShutterPercentage = viewModel::setShutterPercentage,
+            onDimmerPercentage = viewModel::setDimmerPercentage,
+        )
+    }
+
+    val farTap by viewModel.farFromHouseTap.collectAsState()
+    farTap?.let { tap ->
+        FarFromHouseDialog(
+            target = tap.target,
+            far = tap.far,
+            onConfirm = viewModel::confirmFarFromHouseTap,
+            onDismiss = {
+                viewModel.dismissFarFromHouseTap()
+                cancelledFarTaps++
+            },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

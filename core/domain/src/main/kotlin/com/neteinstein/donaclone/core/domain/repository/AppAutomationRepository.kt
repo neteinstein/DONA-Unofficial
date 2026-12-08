@@ -42,6 +42,11 @@ interface PhoneContextRepository {
     /** A fresh fix, or null when location is off or the permission isn't granted. */
     suspend fun currentLocation(): GeoPoint?
 
+    /** Roughly where the phone is, without keeping a tap waiting: the fix the phone already has
+     * when it's recent, else a quick coarse one, else the last known one however old. Null when
+     * location is off, the permission isn't granted, or the phone has no fix at all. */
+    suspend fun recentLocation(): GeoPoint?
+
     /** The Wi-Fi network the phone is on, or null when it isn't on one (or may not say which). */
     fun currentWifiSsid(): String?
 }

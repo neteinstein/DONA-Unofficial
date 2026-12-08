@@ -44,6 +44,7 @@ import com.neteinstein.donaclone.core.designsystem.component.EmptyState
 import com.neteinstein.donaclone.core.designsystem.component.ErrorState
 import com.neteinstein.donaclone.core.designsystem.component.LoadingState
 import com.neteinstein.donaclone.core.designsystem.component.SceneCard
+import com.neteinstein.donaclone.core.designsystem.component.WithFarFromHouseWarning
 import com.neteinstein.donaclone.core.model.Ambience
 import com.neteinstein.donaclone.core.model.AppAutomation
 import com.neteinstein.donaclone.feature.ambiences.appautomation.AppAutomationCard
@@ -71,6 +72,9 @@ fun AmbiencesRoute(
         uiState = uiState,
         onRefresh = viewModel::refresh,
         onToggle = viewModel::toggle,
+        onRequestToggle = viewModel::requestToggle,
+        onConfirmToggle = viewModel::confirmToggle,
+        onDismissToggle = viewModel::dismissToggle,
         onCreateAutomation = onCreateAutomation,
         onOpenAutomationDetail = onOpenAutomationDetail,
         appAutomations = appAutomations,
@@ -88,6 +92,9 @@ fun AmbiencesScreen(
     onToggle: (Ambience) -> Unit,
     onCreateAutomation: () -> Unit,
     onOpenAutomationDetail: (Int) -> Unit,
+    onRequestToggle: (Ambience) -> Unit = onToggle,
+    onConfirmToggle: () -> Unit = {},
+    onDismissToggle: () -> Unit = {},
     appAutomations: List<AppAutomation> = emptyList(),
     onCreateAppAutomation: () -> Unit = {},
     onOpenAppAutomation: (Long) -> Unit = {},
@@ -108,20 +115,19 @@ fun AmbiencesScreen(
         )
     }
 
-    var pendingToggle by remember { mutableStateOf<Ambience?>(null) }
-    pendingToggle?.let { ambience ->
+    uiState.pendingToggle?.let { pending ->
+        val ambience = pending.ambience
         val stopping = uiState.isRunning(ambience)
         AlertDialog(
-            onDismissRequest = { pendingToggle = null },
-            confirmButton = {
-                TextButton(onClick = {
-                    onToggle(ambience)
-                    pendingToggle = null
-                }) { Text(if (stopping) "Stop" else "Run") }
-            },
-            dismissButton = { TextButton(onClick = { pendingToggle = null }) { Text("Cancel") } },
+            onDismissRequest = onDismissToggle,
+            confirmButton = { TextButton(onClick = onConfirmToggle) { Text(if (stopping) "Stop" else "Run") } },
+            dismissButton = { TextButton(onClick = onDismissToggle) { Text("Cancel") } },
             title = { Text(if (stopping) "Stop this scenario?" else "Run this scenario?") },
-            text = { Text("\"${ambience.name}\" will ${if (stopping) "stop" else "run"} on the hub now.") },
+            text = {
+                WithFarFromHouseWarning(pending.far) {
+                    Text("\"${ambience.name}\" will ${if (stopping) "stop" else "run"} on the hub now.")
+                }
+            },
         )
     }
 
@@ -195,7 +201,7 @@ fun AmbiencesScreen(
                             // Aborting a run just started here is immediate, since the run itself
                             // was already confirmed. Stopping one started elsewhere (a
                             // long-running schedule, say) still asks first.
-                            onClick = { if (run != null) onToggle(ambience) else pendingToggle = ambience },
+                            onClick = { if (run != null) onToggle(ambience) else onRequestToggle(ambience) },
                             onLongClick = { onOpenAutomationDetail(ambience.id) },
                             runStartedAtMillis = run?.startedAtMillis,
                             runDurationMillis = run?.estimatedMillis,

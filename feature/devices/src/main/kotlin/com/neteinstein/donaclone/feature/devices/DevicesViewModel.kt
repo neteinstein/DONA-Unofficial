@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.neteinstein.donaclone.core.common.Clock
 import com.neteinstein.donaclone.core.common.DonaResult
+import com.neteinstein.donaclone.core.domain.usecase.CheckFarFromHouseUseCase
 import com.neteinstein.donaclone.core.domain.usecase.EndDeviceMotionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetCurrentSessionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetDeviceMotionUseCase
@@ -134,6 +135,7 @@ class DevicesViewModel(
     private val stopShutterMotion: StopShutterMotionUseCase,
     private val settleShutterMotion: SettleShutterMotionUseCase,
     private val clock: Clock,
+    checkFarFromHouse: CheckFarFromHouseUseCase,
 ) : ViewModel() {
     private val _uiState =
         MutableStateFlow(
@@ -142,6 +144,11 @@ class DevicesViewModel(
             } ?: DevicesUiState(),
         )
     val uiState: StateFlow<DevicesUiState> = _uiState.asStateFlow()
+
+    private val farGate = FarFromHouseGate(checkFarFromHouse, viewModelScope)
+
+    /** A tap made far from the house, waiting for the user to confirm it was meant. */
+    val farFromHouseTap: StateFlow<FarFromHouseTap?> = farGate.pending
 
     private val lastNonZeroDimmerPercentage = mutableMapOf<Int, Int>()
     private var hasSeededCollapseState = false
@@ -218,13 +225,29 @@ class DevicesViewModel(
         }
     }
 
-    fun toggleBinaryOutput(device: Device.BinaryOutput) = execute(DeviceCommand.SetBinaryOutput(device.id, !device.isOn))
+    /** Sends the tap held back by [farFromHouseTap]. */
+    fun confirmFarFromHouseTap() = farGate.confirm()
+
+    fun dismissFarFromHouseTap() = farGate.dismiss()
+
+    // Every tap below goes through farGate, which asks first when the phone is far from the house.
+    // A tap on something still on the move because of an earlier tap here (stopping a blind,
+    // turning a garage door around) doesn't: that move was already confirmed, and stopping it
+    // shouldn't wait on a question.
+
+    fun toggleBinaryOutput(device: Device.BinaryOutput) =
+        farGate.run(device.name) { execute(DeviceCommand.SetBinaryOutput(device.id, !device.isOn)) }
 
     /** Fires the pulse and briefly marks the tile as "just triggered" — see [DevicesUiState.recentlyFiredDeviceIds].
      * A garage door's or blind's relay instead shows it travelling, see [onMotorTap]. */
     fun firePulse(device: Device.Pulse) {
         val solo = DeviceDisplayItem.Solo(device)
-        if (isMotorized(solo)) onMotorTap(solo) else fireAndFlash(device)
+        if (isMotorized(solo)) motorTap(solo) else farGate.run(device.name) { fireAndFlash(device) }
+    }
+
+    /** [onMotorTap], asking first unless it's interrupting a move. */
+    private fun motorTap(item: DeviceDisplayItem) {
+        if (getDeviceMotion(item.primary.id) != null) onMotorTap(item) else farGate.run(item.displayName) { onMotorTap(item) }
     }
 
     private fun fireAndFlash(device: Device.Pulse) {
@@ -236,9 +259,13 @@ class DevicesViewModel(
         }
     }
 
-    fun openShutter(device: Device.Shutter) = moveShutter(device, FULLY_OPEN, DeviceCommand.SetShutterOpen(device.id))
+    fun openShutter(device: Device.Shutter) = farGate.run(device.name) { openShutterNow(device) }
 
-    fun closeShutter(device: Device.Shutter) = moveShutter(device, FULLY_CLOSED, DeviceCommand.SetShutterClosed(device.id))
+    fun closeShutter(device: Device.Shutter) = farGate.run(device.name) { closeShutterNow(device) }
+
+    private fun openShutterNow(device: Device.Shutter) = moveShutter(device, FULLY_OPEN, DeviceCommand.SetShutterOpen(device.id))
+
+    private fun closeShutterNow(device: Device.Shutter) = moveShutter(device, FULLY_CLOSED, DeviceCommand.SetShutterClosed(device.id))
 
     /**
      * Tap rule for the Home tab's shutter tile. While it's still travelling from an earlier tap,
@@ -252,6 +279,14 @@ class DevicesViewModel(
             stopShutter(device)
             return
         }
+        farGate.run(device.name) { shutterTap(device) }
+    }
+
+    private fun shutterTap(device: Device.Shutter) {
+        if (getDeviceMotion(device.id) != null) {
+            stopShutter(device)
+            return
+        }
         val open =
             when {
                 device.percentage <= FULLY_CLOSED -> true
@@ -260,13 +295,13 @@ class DevicesViewModel(
                 stoppedMidway[device.id] == MotionDirection.CLOSING -> true
                 else -> device.percentage < 50
             }
-        if (open) openShutter(device) else closeShutter(device)
+        if (open) openShutterNow(device) else closeShutterNow(device)
     }
 
     fun setShutterPercentage(
         device: Device.Shutter,
         percentage: Int,
-    ) = moveShutter(device, percentage, DeviceCommand.SetShutterPercentage(device.id, percentage))
+    ) = farGate.run(device.name) { moveShutter(device, percentage, DeviceCommand.SetShutterPercentage(device.id, percentage)) }
 
     /** Sends [command] and shows [device] travelling to [target] meanwhile. The position is
      * updated to [target] up front, so the tile doesn't fall back to the old one if the hub's push
@@ -406,7 +441,7 @@ class DevicesViewModel(
     fun setDimmerPercentage(
         device: Device.Dimmer,
         percentage: Int,
-    ) = execute(DeviceCommand.SetDimmerPercentage(device.id, percentage))
+    ) = farGate.run(device.name) { execute(DeviceCommand.SetDimmerPercentage(device.id, percentage)) }
 
     /** Tap rule for the Home tab's dimmer tile: toggles between off and its last-known-on level. */
     fun onDimmerTap(device: Device.Dimmer) {
@@ -425,11 +460,13 @@ class DevicesViewModel(
         val closeAction = item.closeAction
         when {
             primary is Device.Shutter -> onShutterTap(primary)
-            isMotorized(item) -> onMotorTap(item)
+            isMotorized(item) -> motorTap(item)
             openAction != null && closeAction != null ->
-                if (isDeviceOpenOrOn(primary)) fireAndFlash(closeAction) else fireAndFlash(openAction)
-            openAction != null -> fireAndFlash(openAction)
-            closeAction != null -> fireAndFlash(closeAction)
+                farGate.run(item.displayName) {
+                    if (isDeviceOpenOrOn(primary)) fireAndFlash(closeAction) else fireAndFlash(openAction)
+                }
+            openAction != null -> farGate.run(item.displayName) { fireAndFlash(openAction) }
+            closeAction != null -> farGate.run(item.displayName) { fireAndFlash(closeAction) }
             // No actions at all (e.g. on/off + hidden numeric reading) — caller falls back to the
             // primary device's own default tap behavior.
         }

@@ -2,6 +2,7 @@ package com.neteinstein.donaclone.core.domain.di
 
 import com.neteinstein.donaclone.core.domain.usecase.AbortLoginUseCase
 import com.neteinstein.donaclone.core.domain.usecase.CanInstallUpdatesUseCase
+import com.neteinstein.donaclone.core.domain.usecase.CheckFarFromHouseUseCase
 import com.neteinstein.donaclone.core.domain.usecase.CheckForUpdateUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ClearDownloadedUpdateUseCase
 import com.neteinstein.donaclone.core.domain.usecase.CreateUserUseCase
@@ -84,6 +85,7 @@ val useCaseModule =
         factoryOf(::GetActiveHouseUseCase)
         factoryOf(::SetActiveHouseUseCase)
         factoryOf(::DiscoverHousesUseCase)
+        factoryOf(::CheckFarFromHouseUseCase)
 
         factoryOf(::LoginUseCase)
         factoryOf(::LogoutUseCase)

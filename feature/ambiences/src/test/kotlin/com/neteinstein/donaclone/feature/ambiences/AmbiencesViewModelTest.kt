@@ -3,11 +3,13 @@ package com.neteinstein.donaclone.feature.ambiences
 import com.neteinstein.donaclone.core.common.Clock
 import com.neteinstein.donaclone.core.common.DonaFailure
 import com.neteinstein.donaclone.core.common.DonaResult
+import com.neteinstein.donaclone.core.domain.usecase.CheckFarFromHouseUseCase
 import com.neteinstein.donaclone.core.domain.usecase.EstimateAmbienceRunTimeUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetAmbiencesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveAmbienceUpdatesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.TriggerAmbienceUseCase
 import com.neteinstein.donaclone.core.model.Ambience
+import com.neteinstein.donaclone.core.model.FarFromHouse
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -22,6 +24,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -33,6 +36,7 @@ class AmbiencesViewModelTest {
     private val triggerAmbience = mockk<TriggerAmbienceUseCase>()
     private val estimateRunTime = mockk<EstimateAmbienceRunTimeUseCase>()
     private val observeAmbienceUpdates = mockk<ObserveAmbienceUpdatesUseCase>()
+    private val checkFarFromHouse = mockk<CheckFarFromHouseUseCase>()
     private val pushes = MutableSharedFlow<Ambience>()
 
     /** Pinned to the scheduler's virtual time, so run timing lines up with `advanceTimeBy`. */
@@ -47,6 +51,7 @@ class AmbiencesViewModelTest {
         coEvery { triggerAmbience(any(), any()) } returns DonaResult.Success(Unit)
         coEvery { estimateRunTime(any()) } returns DonaResult.Success(0L)
         every { observeAmbienceUpdates() } returns pushes
+        coEvery { checkFarFromHouse() } returns null
     }
 
     @After
@@ -54,7 +59,8 @@ class AmbiencesViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun createViewModel() = AmbiencesViewModel(getAmbiences, triggerAmbience, estimateRunTime, observeAmbienceUpdates, clock)
+    private fun createViewModel() =
+        AmbiencesViewModel(getAmbiences, triggerAmbience, estimateRunTime, observeAmbienceUpdates, clock, checkFarFromHouse)
 
     private fun AmbiencesViewModel.isRunning(id: Int): Boolean = uiState.value.run { isRunning(ambiences.first { it.id == id }) }
 
@@ -179,5 +185,53 @@ class AmbiencesViewModelTest {
 
             assertTrue(viewModel.isRunning(1))
             assertTrue(viewModel.uiState.value.runs.isEmpty())
+        }
+
+    @Test
+    fun `tapping a scenario asks first, and runs it once confirmed`() =
+        runTest(dispatcher) {
+            val viewModel = createViewModel()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            viewModel.requestToggle(movieNight)
+            dispatcher.scheduler.runCurrent()
+
+            assertEquals(PendingToggle(movieNight, far = null), viewModel.uiState.value.pendingToggle)
+            assertFalse(viewModel.isRunning(1))
+
+            viewModel.confirmToggle()
+            dispatcher.scheduler.runCurrent()
+
+            assertNull(viewModel.uiState.value.pendingToggle)
+            coVerify { triggerAmbience(movieNight, false) }
+        }
+
+    @Test
+    fun `far from the house, the same question warns how far`() =
+        runTest(dispatcher) {
+            val far = FarFromHouse(houseName = "Home", distanceMeters = 25_000)
+            coEvery { checkFarFromHouse() } returns far
+            val viewModel = createViewModel()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            viewModel.requestToggle(movieNight)
+            dispatcher.scheduler.runCurrent()
+
+            assertEquals(far, viewModel.uiState.value.pendingToggle?.far)
+        }
+
+    @Test
+    fun `cancelling the question runs nothing`() =
+        runTest(dispatcher) {
+            val viewModel = createViewModel()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            viewModel.requestToggle(movieNight)
+            viewModel.dismissToggle()
+            viewModel.confirmToggle()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            assertNull(viewModel.uiState.value.pendingToggle)
+            coVerify(exactly = 0) { triggerAmbience(any(), any()) }
         }
 }

@@ -3,6 +3,7 @@ package com.neteinstein.donaclone.core.data.mapper
 import com.neteinstein.donaclone.core.database.house.HouseEntity
 import com.neteinstein.donaclone.core.database.security.CredentialCipher
 import com.neteinstein.donaclone.core.database.security.EncryptedValue
+import com.neteinstein.donaclone.core.model.GeoPoint
 import com.neteinstein.donaclone.core.model.House
 
 /**
@@ -13,8 +14,10 @@ import com.neteinstein.donaclone.core.model.House
 class HouseMapper(
     private val cipher: CredentialCipher,
 ) {
-    fun toDomain(entity: HouseEntity): House =
-        House(
+    fun toDomain(entity: HouseEntity): House {
+        val latitude = entity.latitude
+        val longitude = entity.longitude
+        return House(
             name = entity.name,
             dns = entity.dns,
             secureDns = entity.secureDns,
@@ -25,7 +28,9 @@ class HouseMapper(
             stayConnected = entity.stayConnected,
             notificationId = entity.notificationId,
             codeOnDisarmAlarm = entity.codeOnDisarmAlarm,
+            location = if (latitude != null && longitude != null) GeoPoint(latitude, longitude) else null,
         )
+    }
 
     fun toEntity(house: House): HouseEntity {
         val encrypted = cipher.encrypt(house.password)
@@ -41,6 +46,8 @@ class HouseMapper(
             stayConnected = house.stayConnected,
             notificationId = house.notificationId,
             codeOnDisarmAlarm = house.codeOnDisarmAlarm,
+            latitude = house.location?.latitude,
+            longitude = house.location?.longitude,
         )
     }
 }

@@ -4,6 +4,7 @@ import app.cash.turbine.test
 import com.neteinstein.donaclone.core.common.Clock
 import com.neteinstein.donaclone.core.common.DonaFailure
 import com.neteinstein.donaclone.core.common.DonaResult
+import com.neteinstein.donaclone.core.domain.usecase.CheckFarFromHouseUseCase
 import com.neteinstein.donaclone.core.domain.usecase.EndDeviceMotionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetCurrentSessionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetDeviceMotionUseCase
@@ -27,6 +28,7 @@ import com.neteinstein.donaclone.core.model.DeviceDisplayItem
 import com.neteinstein.donaclone.core.model.DeviceUpdate
 import com.neteinstein.donaclone.core.model.Division
 import com.neteinstein.donaclone.core.model.FALLBACK_TRAVEL_MILLIS
+import com.neteinstein.donaclone.core.model.FarFromHouse
 import com.neteinstein.donaclone.core.model.MotionDirection
 import com.neteinstein.donaclone.core.model.PulseKind
 import com.neteinstein.donaclone.core.model.RoomsDisplayTab
@@ -47,6 +49,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -65,6 +68,7 @@ class DevicesViewModelTest {
     private val setRoomsExpandedByDefault = mockk<SetRoomsExpandedByDefaultUseCase>()
     private val observeRoomOrder = mockk<ObserveRoomOrderUseCase>()
     private val setRoomOrder = mockk<SetRoomOrderUseCase>()
+    private val checkFarFromHouse = mockk<CheckFarFromHouseUseCase>()
     private val updates = MutableSharedFlow<DeviceUpdate>()
 
     /** Wall clock pinned to the test scheduler's virtual time, so travel estimates line up with
@@ -89,6 +93,7 @@ class DevicesViewModelTest {
         coEvery { setRoomsExpandedByDefault(any(), any()) } returns Unit
         every { observeRoomOrder() } returns flowOf(emptyList())
         coEvery { setRoomOrder(any()) } returns Unit
+        coEvery { checkFarFromHouse() } returns null
     }
 
     @After
@@ -117,6 +122,7 @@ class DevicesViewModelTest {
             StopShutterMotionUseCase(motions, clock),
             SettleShutterMotionUseCase(motions),
             clock,
+            checkFarFromHouse,
         )
 
     /** A shutter whose hub entry times a full 0-100% travel at 20 s. */
@@ -482,5 +488,103 @@ class DevicesViewModelTest {
 
             assertEquals(MotionDirection.UNKNOWN, viewModel.uiState.value.motions.getValue(30).direction)
             assertTrue(30 !in viewModel.uiState.value.recentlyFiredDeviceIds)
+        }
+
+    private val farAway = FarFromHouse(houseName = "Home", distanceMeters = 12_000)
+
+    @Test
+    fun `a tap far from the house waits for the user to confirm it`() =
+        runTest(dispatcher) {
+            coEvery { checkFarFromHouse() } returns farAway
+            coEvery { sendCommand(DeviceCommand.SetBinaryOutput(1, true)) } returns DonaResult.Success(Unit)
+            val viewModel = createViewModel()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            viewModel.toggleBinaryOutput(light)
+            dispatcher.scheduler.advanceUntilIdle()
+
+            assertEquals(FarFromHouseTap("Kitchen light", farAway), viewModel.farFromHouseTap.value)
+            coVerify(exactly = 0) { sendCommand(any()) }
+
+            viewModel.confirmFarFromHouseTap()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            assertNull(viewModel.farFromHouseTap.value)
+            coVerify(exactly = 1) { sendCommand(DeviceCommand.SetBinaryOutput(1, true)) }
+        }
+
+    @Test
+    fun `cancelling a tap made far from the house sends nothing`() =
+        runTest(dispatcher) {
+            coEvery { checkFarFromHouse() } returns farAway
+            val viewModel = createViewModel()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            viewModel.onShutterTap(shutter)
+            viewModel.dismissFarFromHouseTap()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            assertNull(viewModel.farFromHouseTap.value)
+            assertTrue(viewModel.uiState.value.motions.isEmpty())
+            assertEquals(40, viewModel.shutter(2).percentage)
+            coVerify(exactly = 0) { sendCommand(any()) }
+        }
+
+    @Test
+    fun `while one far tap waits, another isn't asked about or sent`() =
+        runTest(dispatcher) {
+            coEvery { checkFarFromHouse() } returns farAway
+            coEvery { sendCommand(any()) } returns DonaResult.Success(Unit)
+            val viewModel = createViewModel()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            viewModel.toggleBinaryOutput(light)
+            viewModel.firePulse(lock)
+            viewModel.confirmFarFromHouseTap()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            coVerify(exactly = 1) { sendCommand(any()) }
+            coVerify { sendCommand(DeviceCommand.SetBinaryOutput(1, true)) }
+        }
+
+    @Test
+    fun `a grouped tile far from the house is asked about by its display name, once`() =
+        runTest(dispatcher) {
+            coEvery { getDevices() } returns DonaResult.Success(listOf(garageContact, garageOpener))
+            coEvery { checkFarFromHouse() } returns farAway
+            coEvery { sendCommand(any()) } returns DonaResult.Success(Unit)
+            val viewModel = createViewModel()
+            dispatcher.scheduler.advanceUntilIdle()
+            val garage = viewModel.homeItem(10) as DeviceDisplayItem.Grouped
+
+            viewModel.onGroupedTap(garage)
+            dispatcher.scheduler.runCurrent()
+
+            assertEquals(garage.displayName, viewModel.farFromHouseTap.value?.target)
+            viewModel.confirmFarFromHouseTap()
+            dispatcher.scheduler.runCurrent()
+
+            assertNull(viewModel.farFromHouseTap.value)
+            coVerify(exactly = 1) { sendCommand(DeviceCommand.FirePulse(11)) }
+            assertEquals(MotionDirection.OPENING, viewModel.uiState.value.motions.getValue(10).direction)
+        }
+
+    @Test
+    fun `stopping a travelling shutter far from the house doesn't ask again`() =
+        runTest(dispatcher) {
+            coEvery { getDevices() } returns DonaResult.Success(listOf(timedShutter))
+            coEvery { checkFarFromHouse() } returns farAway
+            coEvery { sendCommand(any()) } returns DonaResult.Success(Unit)
+            val viewModel = createViewModel()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            viewModel.onShutterTap(viewModel.shutter(2))
+            viewModel.confirmFarFromHouseTap()
+            dispatcher.scheduler.advanceTimeBy(6_000)
+            viewModel.onShutterTap(viewModel.shutter(2))
+            dispatcher.scheduler.runCurrent()
+
+            assertNull(viewModel.farFromHouseTap.value)
+            coVerify { sendCommand(DeviceCommand.SetShutterPercentage(2, 70)) }
         }
 }
