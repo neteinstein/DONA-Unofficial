@@ -4,11 +4,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.neteinstein.donaclone.core.common.Clock
 import com.neteinstein.donaclone.core.common.DonaResult
+import com.neteinstein.donaclone.core.domain.usecase.CheckFarFromHouseUseCase
+import com.neteinstein.donaclone.core.domain.usecase.ConfirmFarFromHouseUseCase
 import com.neteinstein.donaclone.core.domain.usecase.EstimateAmbienceRunTimeUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetAmbiencesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveAmbienceUpdatesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.TriggerAmbienceUseCase
 import com.neteinstein.donaclone.core.model.Ambience
+import com.neteinstein.donaclone.core.model.FarFromHouse
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,11 +29,20 @@ data class AmbiencesUiState(
      * run stays here until the hub confirms it's over, even when the hub's first report back
      * says it already is (an instant scenario), so the user always sees their tap land. */
     val runs: Map<Int, AmbienceRun> = emptyMap(),
+    /** A scenario the user tapped, waiting for them to confirm running or stopping it. */
+    val pendingToggle: PendingToggle? = null,
 ) {
     /** Running as far as the user can tell: the hub says so, or this screen just started it and
      * hasn't yet seen the hub confirm it's done. */
     fun isRunning(ambience: Ambience): Boolean = ambience.isPlaying || ambience.id in runs
 }
+
+/** A tap on [ambience] to be confirmed, with [far] set when the phone is far from the house: the
+ * confirmation then warns about it too, so a tap from across town isn't sent without a second look. */
+data class PendingToggle(
+    val ambience: Ambience,
+    val far: FarFromHouse? = null,
+)
 
 /** A run started from this screen. [estimatedMillis] is null until the scenario's action chain
  * has been read (see [EstimateAmbienceRunTimeUseCase]), and stays null if that read fails. */
@@ -44,6 +57,8 @@ class AmbiencesViewModel(
     private val estimateRunTime: EstimateAmbienceRunTimeUseCase,
     observeAmbienceUpdates: ObserveAmbienceUpdatesUseCase,
     private val clock: Clock,
+    private val checkFarFromHouse: CheckFarFromHouseUseCase,
+    private val confirmFarFromHouse: ConfirmFarFromHouseUseCase,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(AmbiencesUiState())
     val uiState: StateFlow<AmbiencesUiState> = _uiState.asStateFlow()
@@ -67,6 +82,26 @@ class AmbiencesViewModel(
             }
         }
     }
+
+    /** Asks before [toggle]-ing [ambience], warning in the same question when the phone is far
+     * from the house (see [CheckFarFromHouseUseCase]). */
+    fun requestToggle(ambience: Ambience) {
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val far = checkFarFromHouse()
+            _uiState.update { it.copy(pendingToggle = PendingToggle(ambience, far)) }
+        }
+    }
+
+    /** Runs or stops the pending scenario. Saying yes despite a far-from-house warning counts as
+     * confirming it, so it isn't warned about again while the app stays open. */
+    fun confirmToggle() {
+        val pending = _uiState.value.pendingToggle ?: return
+        _uiState.update { it.copy(pendingToggle = null) }
+        pending.far?.let { confirmFarFromHouse(it) }
+        toggle(pending.ambience)
+    }
+
+    fun dismissToggle() = _uiState.update { it.copy(pendingToggle = null) }
 
     /** Runs [ambience] if it isn't running, stops it if it is (see [AmbiencesUiState.isRunning]). */
     fun toggle(ambience: Ambience) {

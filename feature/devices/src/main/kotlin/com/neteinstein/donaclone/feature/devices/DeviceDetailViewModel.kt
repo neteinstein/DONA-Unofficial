@@ -3,6 +3,8 @@ package com.neteinstein.donaclone.feature.devices
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.neteinstein.donaclone.core.common.DonaResult
+import com.neteinstein.donaclone.core.domain.usecase.CheckFarFromHouseUseCase
+import com.neteinstein.donaclone.core.domain.usecase.ConfirmFarFromHouseUseCase
 import com.neteinstein.donaclone.core.domain.usecase.EndDeviceMotionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetDevicesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetRoomsUseCase
@@ -52,9 +54,16 @@ class DeviceDetailViewModel(
     private val stopShutterMotion: StopShutterMotionUseCase,
     private val endDeviceMotion: EndDeviceMotionUseCase,
     private val settleShutterMotion: SettleShutterMotionUseCase,
+    checkFarFromHouse: CheckFarFromHouseUseCase,
+    confirmFarFromHouse: ConfirmFarFromHouseUseCase,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(DeviceDetailUiState())
     val uiState: StateFlow<DeviceDetailUiState> = _uiState.asStateFlow()
+
+    private val farGate = FarFromHouseGate(checkFarFromHouse, confirmFarFromHouse, viewModelScope)
+
+    /** A tap made far from the house, waiting for the user to confirm it was meant. */
+    val farFromHouseTap: StateFlow<FarFromHouseTap?> = farGate.pending
 
     init {
         refresh()
@@ -109,18 +118,29 @@ class DeviceDetailViewModel(
         }
     }
 
-    fun toggleBinaryOutput(device: Device.BinaryOutput) = execute(DeviceCommand.SetBinaryOutput(device.id, !device.isOn))
+    /** Sends the tap held back by [farFromHouseTap]. */
+    fun confirmFarFromHouseTap() = farGate.confirm()
 
-    fun firePulse(device: Device.Pulse) = execute(DeviceCommand.FirePulse(device.id))
+    fun dismissFarFromHouseTap() = farGate.dismiss()
 
-    fun openShutter(device: Device.Shutter) = moveShutter(device, FULLY_OPEN, DeviceCommand.SetShutterOpen(device.id))
+    // Every control below goes through farGate, which asks first when the phone is far from the
+    // house, except stopping a blind: that only halts a move that was already confirmed.
 
-    fun closeShutter(device: Device.Shutter) = moveShutter(device, FULLY_CLOSED, DeviceCommand.SetShutterClosed(device.id))
+    fun toggleBinaryOutput(device: Device.BinaryOutput) =
+        farGate.run(device.name) { execute(DeviceCommand.SetBinaryOutput(device.id, !device.isOn)) }
+
+    fun firePulse(device: Device.Pulse) = farGate.run(device.name) { execute(DeviceCommand.FirePulse(device.id)) }
+
+    fun openShutter(device: Device.Shutter) =
+        farGate.run(device.name) { moveShutter(device, FULLY_OPEN, DeviceCommand.SetShutterOpen(device.id)) }
+
+    fun closeShutter(device: Device.Shutter) =
+        farGate.run(device.name) { moveShutter(device, FULLY_CLOSED, DeviceCommand.SetShutterClosed(device.id)) }
 
     fun setShutterPercentage(
         device: Device.Shutter,
         percentage: Int,
-    ) = moveShutter(device, percentage, DeviceCommand.SetShutterPercentage(device.id, percentage))
+    ) = farGate.run(device.name) { moveShutter(device, percentage, DeviceCommand.SetShutterPercentage(device.id, percentage)) }
 
     /** Stops a travelling shutter by sending it to where it has most likely got to, the same way
      * a tap on its Home tile does (see `DevicesViewModel.onShutterTap`). */
@@ -155,7 +175,7 @@ class DeviceDetailViewModel(
     fun setDimmerPercentage(
         device: Device.Dimmer,
         percentage: Int,
-    ) = execute(DeviceCommand.SetDimmerPercentage(device.id, percentage))
+    ) = farGate.run(device.name) { execute(DeviceCommand.SetDimmerPercentage(device.id, percentage)) }
 
     private fun execute(
         command: DeviceCommand,

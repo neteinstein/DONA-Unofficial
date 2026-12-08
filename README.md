@@ -23,6 +23,18 @@ account, and no telemetry involved.
 - Lets you control switches, dimmers and shutters, and fire momentary
   outputs (locks, sirens, chimes).
 - Lists and triggers "Scenarios" (scenes/ambiences).
+- **Asks before acting from far away.** When a house is added, the app asks whether
+  you're there and, if so, saves its location (which also asks for the phone's location
+  permission). With both allowed, any tap that would control a device or run/stop a
+  scenario from more than 1 km away asks for confirmation first, naming what was
+  tapped, so a pocket tap can't open the garage door from across town. Once you say yes
+  (to that dialog, or to running a scenario while it warns how far away you are), the
+  app takes you at your word for that house until it leaves the foreground; switching
+  away, locking the phone or closing the app makes the next far tap ask again (rotating
+  the screen doesn't). Stopping
+  a blind or turning a garage door around that the app just set moving doesn't ask.
+  Without a saved location or location access, taps go straight through as before. The
+  location can be set, updated or removed at any time by editing the house.
 - **App based automations**, which the phone runs rather than the hub, because the
   hub can't know where the phone is: when you arrive at or leave a place (a circle of
   100 m to 5 km, using Google Play services geofencing), at sunrise or sunset (with an
@@ -113,7 +125,9 @@ and documented at their definition site.
    with bridged networking, for the discovery flow).
 3. On first launch: **Add a house** → either let it scan the network and tap the
    discovered hub to fill in the IP, or type in the local IP / DDNS address by hand →
-   enter the same username/password you used in the original DONA app.
+   enter the same username/password you used in the original DONA app. If you're at the
+   house, let it save the house's location too (see "Asks before acting from far away"
+   above); you can skip it and set it later from the house's editor.
 
 No backend, API keys, or `google-services.json` are needed — this app does not use
 Firebase/FCM (the original app's push notifications depend on the vendor's cloud

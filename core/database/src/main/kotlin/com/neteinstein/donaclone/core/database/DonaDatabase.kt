@@ -13,11 +13,12 @@ import com.neteinstein.donaclone.core.database.security.CredentialCipher
 
 @Database(
     entities = [HouseEntity::class, AppAutomationEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = true,
-    // 2 -> 3 only adds the app_automations table, and 3 -> 4 its conditionsJson column (with a
-    // default), both of which Room can work out on its own from the exported schemas.
-    autoMigrations = [AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
+    // 2 -> 3 only adds the app_automations table, 3 -> 4 its conditionsJson column (with a
+    // default) and 4 -> 5 the houses' nullable latitude/longitude, all of which Room can work out
+    // on its own from the exported schemas.
+    autoMigrations = [AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
 )
 abstract class DonaDatabase : RoomDatabase() {
     abstract fun houseDao(): HouseDao

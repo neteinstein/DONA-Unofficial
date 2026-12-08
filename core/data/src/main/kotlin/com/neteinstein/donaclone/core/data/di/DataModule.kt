@@ -10,6 +10,7 @@ import com.neteinstein.donaclone.core.data.biometric.BiometricRepositoryImpl
 import com.neteinstein.donaclone.core.data.connectivity.ConnectivityRepositoryImpl
 import com.neteinstein.donaclone.core.data.debug.DebugRepositoryImpl
 import com.neteinstein.donaclone.core.data.device.DeviceRepositoryImpl
+import com.neteinstein.donaclone.core.data.farfromhouse.FarFromHouseConfirmationRepositoryImpl
 import com.neteinstein.donaclone.core.data.house.DiscoveryRepositoryImpl
 import com.neteinstein.donaclone.core.data.house.HouseRepositoryImpl
 import com.neteinstein.donaclone.core.data.mapper.HouseMapper
@@ -32,6 +33,7 @@ import com.neteinstein.donaclone.core.domain.repository.DebugRepository
 import com.neteinstein.donaclone.core.domain.repository.DeviceMotionRepository
 import com.neteinstein.donaclone.core.domain.repository.DeviceRepository
 import com.neteinstein.donaclone.core.domain.repository.DiscoveryRepository
+import com.neteinstein.donaclone.core.domain.repository.FarFromHouseConfirmationRepository
 import com.neteinstein.donaclone.core.domain.repository.HouseRepository
 import com.neteinstein.donaclone.core.domain.repository.RoleRepository
 import com.neteinstein.donaclone.core.domain.repository.RoomsDisplayRepository
@@ -78,6 +80,7 @@ val dataModule =
             ShutterInversionRepositoryImpl(preferences = get(), houseRepository = get())
         }
         single<ConnectivityRepository> { ConnectivityRepositoryImpl(observer = get()) }
+        single<FarFromHouseConfirmationRepository> { FarFromHouseConfirmationRepositoryImpl() }
         single<UpdateRepository> {
             UpdateRepositoryImpl(
                 api = get(),

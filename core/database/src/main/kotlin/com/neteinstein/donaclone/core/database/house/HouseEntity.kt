@@ -13,6 +13,8 @@ import androidx.room.PrimaryKey
  * Android-Keystore-backed AES/GCM key ([com.neteinstein.donaclone.core.database.security.CredentialCipher])
  * rather than plaintext — see [DonaDatabase.MIGRATION_1_2]. Encryption/decryption happens at the
  * `core:data` mapper boundary; every layer above it still deals in a plain `House.password`.
+ *
+ * [latitude]/[longitude] are where the house is, both set or both null (added in version 5).
  */
 @Entity(tableName = "houses")
 data class HouseEntity(
@@ -27,4 +29,6 @@ data class HouseEntity(
     val stayConnected: Boolean,
     val notificationId: String?,
     val codeOnDisarmAlarm: Boolean,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 )

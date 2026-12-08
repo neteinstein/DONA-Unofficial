@@ -72,6 +72,19 @@ class HouseDaoTest {
         }
 
     @Test
+    fun `a house keeps its location, and has none until one is set`() =
+        runBlocking {
+            dao.upsert(sampleHouse())
+            assertNull(dao.findByName("My House")?.latitude)
+
+            dao.upsert(sampleHouse().copy(latitude = 38.7223, longitude = -9.1393))
+
+            val found = dao.findByName("My House")
+            assertEquals(38.7223, found?.latitude ?: 0.0, 0.0)
+            assertEquals(-9.1393, found?.longitude ?: 0.0, 0.0)
+        }
+
+    @Test
     fun `deleteByName removes the house`() =
         runBlocking {
             dao.upsert(sampleHouse())

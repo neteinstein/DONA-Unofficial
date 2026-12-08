@@ -1,6 +1,12 @@
 package com.neteinstein.donaclone.feature.houses
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,16 +15,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -28,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -40,17 +52,24 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.neteinstein.donaclone.core.designsystem.component.SectionHeader
 import com.neteinstein.donaclone.core.designsystem.component.UpdateSection
+import com.neteinstein.donaclone.core.designsystem.component.formatDistance
+import com.neteinstein.donaclone.core.domain.usecase.CheckFarFromHouseUseCase
 import com.neteinstein.donaclone.core.model.DiscoveredHouse
+import com.neteinstein.donaclone.core.model.GeoPoint
 import com.neteinstein.donaclone.core.model.House
 import com.neteinstein.donaclone.core.model.UpdateStatus
 import org.koin.androidx.compose.koinViewModel
+import java.util.Locale
 
 @Composable
 fun HousesRoute(
@@ -79,6 +98,27 @@ fun HousesRoute(
         }
     }
 
+    // Setting the house's location needs the phone's: asked for right when it's used, so the
+    // system prompt comes with an obvious reason. Whether to save afterwards survives the prompt.
+    val context = LocalContext.current
+    var saveAfterLocating by rememberSaveable { mutableStateOf(false) }
+    val locationPermission =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+            if (granted.values.any { it }) {
+                viewModel.useCurrentLocation(thenSave = saveAfterLocating)
+            } else {
+                viewModel.onLocationPermissionDenied()
+            }
+        }
+    val useCurrentLocation = { thenSave: Boolean ->
+        if (hasLocationPermission(context)) {
+            viewModel.useCurrentLocation(thenSave)
+        } else {
+            saveAfterLocating = thenSave
+            locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+        }
+    }
+
     HousesScreen(
         uiState = uiState,
         onBack = onDone,
@@ -91,8 +131,18 @@ fun HousesRoute(
         onSave = viewModel::saveDraft,
         onUpdateClicked = viewModel::onUpdateClicked,
         onEnableSideloadingClicked = viewModel::onEnableSideloadingClicked,
+        onUseCurrentLocation = { useCurrentLocation(false) },
+        onClearLocation = viewModel::clearLocation,
+        onLocationPromptUse = { useCurrentLocation(true) },
+        onLocationPromptSkip = viewModel::skipLocation,
+        onLocationPromptDismiss = viewModel::dismissLocationPrompt,
     )
 }
+
+private fun hasLocationPermission(context: Context): Boolean =
+    listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION).any {
+        ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -108,6 +158,11 @@ fun HousesScreen(
     onSave: () -> Unit,
     onUpdateClicked: () -> Unit = {},
     onEnableSideloadingClicked: () -> Unit = {},
+    onUseCurrentLocation: () -> Unit = {},
+    onClearLocation: () -> Unit = {},
+    onLocationPromptUse: () -> Unit = {},
+    onLocationPromptSkip: () -> Unit = {},
+    onLocationPromptDismiss: () -> Unit = {},
 ) {
     when (val mode = uiState.mode) {
         HousesMode.List ->
@@ -122,7 +177,7 @@ fun HousesScreen(
                 onEnableSideloadingClicked = onEnableSideloadingClicked,
             )
 
-        is HousesMode.Editing ->
+        is HousesMode.Editing -> {
             EditHouseScreen(
                 draft = mode.draft,
                 isNew = mode.original == null,
@@ -132,7 +187,92 @@ fun HousesScreen(
                 onDraftChange = onDraftChange,
                 onApplyDiscovered = onApplyDiscovered,
                 onSave = onSave,
+                location =
+                    HouseLocationState(
+                        location = mode.draft.location,
+                        isLocating = uiState.isLocating,
+                        message = uiState.locationMessage,
+                        onUseCurrentLocation = onUseCurrentLocation,
+                        onClear = onClearLocation,
+                    ),
             )
+            if (uiState.askingForLocation) {
+                HouseLocationPrompt(onUse = onLocationPromptUse, onSkip = onLocationPromptSkip, onDismiss = onLocationPromptDismiss)
+            }
+        }
+    }
+}
+
+/** The house's location as the editor shows it, with what can be done about it. */
+private class HouseLocationState(
+    val location: GeoPoint?,
+    val isLocating: Boolean,
+    val message: String?,
+    val onUseCurrentLocation: () -> Unit,
+    val onClear: () -> Unit,
+)
+
+private val FAR_DISTANCE_TEXT = formatDistance(CheckFarFromHouseUseCase.FAR_METERS)
+
+/** Asked when a new house is saved without its location, since that's where it's set up. */
+@Composable
+private fun HouseLocationPrompt(
+    onUse: () -> Unit,
+    onSkip: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Filled.LocationOn, contentDescription = null) },
+        title = { Text("Are you at this house?") },
+        text = {
+            Text(
+                "Save where it is, and the app will ask before sending anything you tap from more than " +
+                    "$FAR_DISTANCE_TEXT away, in case it was a slip or a tap in your pocket. This needs " +
+                    "access to the phone's location. You can also set it later by editing the house.",
+            )
+        },
+        confirmButton = { TextButton(onClick = onUse) { Text("Use my location") } },
+        dismissButton = { TextButton(onClick = onSkip) { Text("Not now") } },
+    )
+}
+
+@Composable
+private fun HouseLocationSection(state: HouseLocationState) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("House location", style = MaterialTheme.typography.labelLarge)
+        Text(
+            "Set it while you're at the house. When you then control something from more than " +
+                "$FAR_DISTANCE_TEXT away, the app asks first, in case it was a tap in your pocket.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = state.location?.let { "%.5f, %.5f".format(Locale.ROOT, it.latitude, it.longitude) } ?: "Not set",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+            if (state.location != null) {
+                IconButton(onClick = state.onClear) {
+                    Icon(Icons.Filled.Close, contentDescription = "Remove the house's location")
+                }
+            }
+        }
+        OutlinedButton(onClick = state.onUseCurrentLocation, enabled = !state.isLocating) {
+            if (state.isLocating) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            } else {
+                Icon(Icons.Filled.MyLocation, contentDescription = null)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(if (state.location == null) "Use my current location" else "Update to my current location")
+        }
+        state.message?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
     }
 }
 
@@ -234,6 +374,7 @@ private fun EditHouseScreen(
     onDraftChange: ((House) -> House) -> Unit,
     onApplyDiscovered: (DiscoveredHouse) -> Unit,
     onSave: () -> Unit,
+    location: HouseLocationState,
 ) {
     Scaffold(
         topBar = {
@@ -343,7 +484,10 @@ private fun EditHouseScreen(
             )
             Spacer(Modifier.height(24.dp))
 
-            Button(onClick = onSave, modifier = Modifier.fillMaxWidth()) {
+            HouseLocationSection(location)
+            Spacer(Modifier.height(24.dp))
+
+            Button(onClick = onSave, enabled = !location.isLocating, modifier = Modifier.fillMaxWidth()) {
                 Text("Save")
             }
         }

@@ -8,6 +8,7 @@ import com.neteinstein.donaclone.core.domain.usecase.CheckForUpdateUseCase
 import com.neteinstein.donaclone.core.domain.usecase.DeleteHouseUseCase
 import com.neteinstein.donaclone.core.domain.usecase.DiscoverHousesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.DownloadUpdateUseCase
+import com.neteinstein.donaclone.core.domain.usecase.GetCurrentLocationUseCase
 import com.neteinstein.donaclone.core.domain.usecase.InstallUpdateUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveHousesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.OpenInstallPermissionSettingsUseCase
@@ -41,6 +42,12 @@ data class HousesUiState(
     val discovered: kotlin.collections.List<DiscoveredHouse> = emptyList(),
     val isDiscovering: Boolean = false,
     val updateStatus: UpdateStatus = UpdateStatus.Idle,
+    /** Getting the phone's location to save as the house's. */
+    val isLocating: Boolean = false,
+    /** Why the house's location couldn't be set, shown under it. */
+    val locationMessage: String? = null,
+    /** Asking where the house is, because a new one is being saved without its location. */
+    val askingForLocation: Boolean = false,
 )
 
 class HousesViewModel(
@@ -53,12 +60,17 @@ class HousesViewModel(
     private val canInstallUpdates: CanInstallUpdatesUseCase,
     private val installUpdate: InstallUpdateUseCase,
     private val openInstallPermissionSettings: OpenInstallPermissionSettingsUseCase,
+    private val getCurrentLocation: GetCurrentLocationUseCase,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(HousesUiState())
     val uiState: StateFlow<HousesUiState> = _uiState.asStateFlow()
 
     private var discoveryJob: Job? = null
     private var handledEditRequest = false
+
+    /** Whether the user has had their say on the location of the house being added, so saving it
+     * asks only once. */
+    private var locationAnswered = false
 
     init {
         viewModelScope.launch {
@@ -133,7 +145,10 @@ class HousesViewModel(
     }
 
     fun startAddingHouse() {
-        _uiState.update { it.copy(mode = HousesMode.Editing(original = null, draft = House(name = ""))) }
+        locationAnswered = false
+        _uiState.update {
+            it.copy(mode = HousesMode.Editing(original = null, draft = House(name = "")), locationMessage = null)
+        }
         startDiscovery()
     }
 
@@ -153,12 +168,12 @@ class HousesViewModel(
     }
 
     fun startEditingHouse(house: House) {
-        _uiState.update { it.copy(mode = HousesMode.Editing(original = house, draft = house)) }
+        _uiState.update { it.copy(mode = HousesMode.Editing(original = house, draft = house), locationMessage = null) }
     }
 
     fun cancelEditing() {
         stopDiscovery()
-        _uiState.update { it.copy(mode = HousesMode.List) }
+        _uiState.update { it.copy(mode = HousesMode.List, askingForLocation = false) }
     }
 
     fun updateDraft(transform: (House) -> House) {
@@ -177,9 +192,59 @@ class HousesViewModel(
         }
     }
 
+    /**
+     * Sets the house's location to where the phone is now. Call it once location permission is
+     * granted (the screen asks for it first). With [thenSave] the house is saved straight after,
+     * for when the user picked this in answer to [HousesUiState.askingForLocation].
+     */
+    fun useCurrentLocation(thenSave: Boolean = false) {
+        locationAnswered = true
+        _uiState.update { it.copy(isLocating = true, askingForLocation = false, locationMessage = null) }
+        viewModelScope.launch {
+            val location = getCurrentLocation()
+            _uiState.update {
+                it.copy(
+                    isLocating = false,
+                    locationMessage = if (location == null) "Couldn't get your location. Is location turned on?" else null,
+                )
+            }
+            if (location == null) return@launch
+            updateDraft { it.copy(location = location) }
+            if (thenSave) saveDraft()
+        }
+    }
+
+    fun onLocationPermissionDenied() {
+        locationAnswered = true
+        _uiState.update {
+            it.copy(
+                askingForLocation = false,
+                locationMessage = "Without location access, the app can't tell how far you are from the house.",
+            )
+        }
+    }
+
+    fun clearLocation() = updateDraft { it.copy(location = null) }
+
+    /** Saves the new house without a location, the user's answer to [HousesUiState.askingForLocation]. */
+    fun skipLocation() {
+        locationAnswered = true
+        _uiState.update { it.copy(askingForLocation = false) }
+        saveDraft()
+    }
+
+    /** Back to the editor, neither saving nor setting the location. */
+    fun dismissLocationPrompt() = _uiState.update { it.copy(askingForLocation = false) }
+
+    /** Saves the house. A new one without a location asks where it is first, once: that's how
+     * the app knows to double-check taps made far from it. */
     fun saveDraft() {
         val editing = _uiState.value.mode as? HousesMode.Editing ?: return
         if (editing.draft.name.isBlank()) return
+        if (editing.original == null && editing.draft.location == null && !locationAnswered) {
+            _uiState.update { it.copy(askingForLocation = true) }
+            return
+        }
         viewModelScope.launch {
             saveHouse(editing.draft)
             stopDiscovery()

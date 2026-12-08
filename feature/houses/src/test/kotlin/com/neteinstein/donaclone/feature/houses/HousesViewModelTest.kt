@@ -8,12 +8,14 @@ import com.neteinstein.donaclone.core.domain.usecase.CheckForUpdateUseCase
 import com.neteinstein.donaclone.core.domain.usecase.DeleteHouseUseCase
 import com.neteinstein.donaclone.core.domain.usecase.DiscoverHousesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.DownloadUpdateUseCase
+import com.neteinstein.donaclone.core.domain.usecase.GetCurrentLocationUseCase
 import com.neteinstein.donaclone.core.domain.usecase.InstallUpdateUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveHousesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.OpenInstallPermissionSettingsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SaveHouseUseCase
 import com.neteinstein.donaclone.core.model.AppUpdate
 import com.neteinstein.donaclone.core.model.DiscoveredHouse
+import com.neteinstein.donaclone.core.model.GeoPoint
 import com.neteinstein.donaclone.core.model.House
 import com.neteinstein.donaclone.core.model.HubType
 import com.neteinstein.donaclone.core.model.UpdateAvailability
@@ -30,6 +32,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -46,6 +51,9 @@ class HousesViewModelTest {
     private val canInstallUpdates = mockk<CanInstallUpdatesUseCase>()
     private val installUpdate = mockk<InstallUpdateUseCase>()
     private val openInstallPermissionSettings = mockk<OpenInstallPermissionSettingsUseCase>()
+    private val getCurrentLocation = mockk<GetCurrentLocationUseCase>()
+
+    private val here = GeoPoint(38.7223, -9.1393)
 
     @Before
     fun setUp() {
@@ -69,6 +77,7 @@ class HousesViewModelTest {
             canInstallUpdates,
             installUpdate,
             openInstallPermissionSettings,
+            getCurrentLocation,
         )
 
     @Test
@@ -106,7 +115,7 @@ class HousesViewModelTest {
             val viewModel = createViewModel()
 
             viewModel.startAddingHouse()
-            viewModel.updateDraft { it.copy(name = "My Home", localIp = "10.0.0.5") }
+            viewModel.updateDraft { it.copy(name = "My Home", localIp = "10.0.0.5", location = here) }
             viewModel.saveDraft()
             dispatcher.scheduler.advanceUntilIdle()
 
@@ -114,7 +123,121 @@ class HousesViewModelTest {
                 val state = expectMostRecentItem()
                 assertEquals(HousesMode.List, state.mode)
             }
-            coVerify { saveHouse(House(name = "My Home", localIp = "10.0.0.5")) }
+            coVerify { saveHouse(House(name = "My Home", localIp = "10.0.0.5", location = here)) }
+        }
+
+    @Test
+    fun `saving a new house without its location asks where it is first`() =
+        runTest(dispatcher) {
+            coEvery { discoverHouses() } returns flowOf()
+            val viewModel = createViewModel()
+
+            viewModel.startAddingHouse()
+            viewModel.updateDraft { it.copy(name = "My Home") }
+            viewModel.saveDraft()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.askingForLocation)
+            assertTrue(viewModel.uiState.value.mode is HousesMode.Editing)
+            coVerify(exactly = 0) { saveHouse(any()) }
+        }
+
+    @Test
+    fun `skipping the location saves the house without one`() =
+        runTest(dispatcher) {
+            coEvery { discoverHouses() } returns flowOf()
+            val viewModel = createViewModel()
+            viewModel.startAddingHouse()
+            viewModel.updateDraft { it.copy(name = "My Home") }
+            viewModel.saveDraft()
+
+            viewModel.skipLocation()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.askingForLocation)
+            assertEquals(HousesMode.List, viewModel.uiState.value.mode)
+            coVerify { saveHouse(House(name = "My Home")) }
+        }
+
+    @Test
+    fun `using the current location from the prompt sets it and saves the house`() =
+        runTest(dispatcher) {
+            coEvery { discoverHouses() } returns flowOf()
+            coEvery { getCurrentLocation() } returns here
+            val viewModel = createViewModel()
+            viewModel.startAddingHouse()
+            viewModel.updateDraft { it.copy(name = "My Home") }
+            viewModel.saveDraft()
+
+            viewModel.useCurrentLocation(thenSave = true)
+            dispatcher.scheduler.advanceUntilIdle()
+
+            assertEquals(HousesMode.List, viewModel.uiState.value.mode)
+            coVerify { saveHouse(House(name = "My Home", location = here)) }
+        }
+
+    @Test
+    fun `no fix keeps the editor open with a message, and the next save doesn't ask again`() =
+        runTest(dispatcher) {
+            coEvery { discoverHouses() } returns flowOf()
+            coEvery { getCurrentLocation() } returns null
+            val viewModel = createViewModel()
+            viewModel.startAddingHouse()
+            viewModel.updateDraft { it.copy(name = "My Home") }
+
+            viewModel.useCurrentLocation(thenSave = true)
+            dispatcher.scheduler.advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.mode is HousesMode.Editing)
+            assertNotNull(viewModel.uiState.value.locationMessage)
+            coVerify(exactly = 0) { saveHouse(any()) }
+
+            viewModel.saveDraft()
+            dispatcher.scheduler.advanceUntilIdle()
+            coVerify { saveHouse(House(name = "My Home")) }
+        }
+
+    @Test
+    fun `denying location access explains why and stops asking`() =
+        runTest(dispatcher) {
+            coEvery { discoverHouses() } returns flowOf()
+            val viewModel = createViewModel()
+            viewModel.startAddingHouse()
+            viewModel.updateDraft { it.copy(name = "My Home") }
+            viewModel.saveDraft()
+
+            viewModel.onLocationPermissionDenied()
+
+            assertFalse(viewModel.uiState.value.askingForLocation)
+            assertNotNull(viewModel.uiState.value.locationMessage)
+            viewModel.saveDraft()
+            dispatcher.scheduler.advanceUntilIdle()
+            coVerify { saveHouse(House(name = "My Home")) }
+        }
+
+    @Test
+    fun `editing an existing house without a location saves it without asking`() =
+        runTest(dispatcher) {
+            val house = House(name = "Home", localIp = "10.0.0.1")
+            val viewModel = createViewModel()
+
+            viewModel.startEditingHouse(house)
+            viewModel.saveDraft()
+            dispatcher.scheduler.advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.askingForLocation)
+            coVerify { saveHouse(house) }
+        }
+
+    @Test
+    fun `clearing the location removes it from the draft`() =
+        runTest(dispatcher) {
+            val viewModel = createViewModel()
+            viewModel.startEditingHouse(House(name = "Home", location = here))
+
+            viewModel.clearLocation()
+
+            assertEquals(null, (viewModel.uiState.value.mode as HousesMode.Editing).draft.location)
         }
 
     @Test
