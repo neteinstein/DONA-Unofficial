@@ -1,4 +1,4 @@
-# DONA Clone
+# DONA Unofficial App
 
 > The unofficial app for [DONA](https://dona.life) home systems. Made independently,
 > not affiliated with WinWel.
