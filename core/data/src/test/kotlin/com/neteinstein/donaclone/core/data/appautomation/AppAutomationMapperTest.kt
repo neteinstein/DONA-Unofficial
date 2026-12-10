@@ -5,20 +5,28 @@ import com.neteinstein.donaclone.core.model.AppAction
 import com.neteinstein.donaclone.core.model.AppAutomation
 import com.neteinstein.donaclone.core.model.AppCondition
 import com.neteinstein.donaclone.core.model.AppTrigger
+import com.neteinstein.donaclone.core.model.Comparison
 import com.neteinstein.donaclone.core.model.DeviceCommand
+import com.neteinstein.donaclone.core.model.DeviceMatch
+import com.neteinstein.donaclone.core.model.DeviceRef
 import com.neteinstein.donaclone.core.model.DeviceStateCheck
 import com.neteinstein.donaclone.core.model.DeviceStateKind
 import com.neteinstein.donaclone.core.model.GeoPoint
+import com.neteinstein.donaclone.core.model.HolidayCalendar
 import com.neteinstein.donaclone.core.model.LocationTransition
 import com.neteinstein.donaclone.core.model.PlacePresence
 import com.neteinstein.donaclone.core.model.SunEvent
 import com.neteinstein.donaclone.core.model.SunPeriod
 import com.neteinstein.donaclone.core.model.TimeOfDay
+import com.neteinstein.donaclone.core.model.WeatherMeasure
 import com.neteinstein.donaclone.core.model.WifiTransition
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.DayOfWeek
+import java.time.MonthDay
 
 class AppAutomationMapperTest {
     private val mapper = AppAutomationMapper()
@@ -45,6 +53,27 @@ class AppAutomationMapperTest {
             AppCondition.DeviceState(7, "Hall", DeviceStateKind.SWITCH, DeviceStateCheck.OFF),
             AppCondition.DeviceState(5, "Blind", DeviceStateKind.SHUTTER, DeviceStateCheck.AT_LEAST, 40.0),
             AppCondition.DeviceState(2, "Temperature", DeviceStateKind.MEASUREMENT, DeviceStateCheck.AT_MOST, 21.5),
+            AppCondition.DeviceState(
+                devices = listOf(DeviceRef(5, "Bedroom 1"), DeviceRef(6, "Bedroom 2"), DeviceRef(9, "Bedroom 3")),
+                kind = DeviceStateKind.SHUTTER,
+                check = DeviceStateCheck.ON,
+                match = DeviceMatch.ANY,
+            ),
+            AppCondition.DeviceState(
+                devices = listOf(DeviceRef(1, "Hall"), DeviceRef(2, "Porch")),
+                kind = DeviceStateKind.SWITCH,
+                check = DeviceStateCheck.OFF,
+                match = DeviceMatch.ALL,
+            ),
+            AppCondition.Holiday(HolidayCalendar.PORTUGAL, isHoliday = false),
+            AppCondition.Holiday(
+                HolidayCalendar.PORTUGAL,
+                isHoliday = true,
+                includeOptional = true,
+                extraDays = setOf(MonthDay.of(6, 24), MonthDay.of(1, 6)),
+            ),
+            AppCondition.Weather(WeatherMeasure.CLOUD_COVER, Comparison.AT_LEAST, 70.0, GeoPoint(41.15, -8.61)),
+            AppCondition.Weather(WeatherMeasure.TEMPERATURE, Comparison.AT_MOST, -2.5, GeoPoint(41.15, -8.61)),
         )
 
     @Test
@@ -67,6 +96,7 @@ class AppAutomationMapperTest {
                     trigger = trigger,
                     conditions = if (index % 2 == 0) everyCondition else emptyList(),
                     actions = everyAction,
+                    askFirst = index % 3 == 0,
                 )
 
             assertEquals(automation, mapper.toDomain(mapper.toEntity(automation)))
@@ -129,6 +159,63 @@ class AppAutomationMapperTest {
             ),
             automation.conditions,
         )
+    }
+
+    @Test
+    fun `reads the stored several-device, holiday and weather formats`() {
+        val entity =
+            AppAutomationEntity(
+                id = 5,
+                houseName = "Home",
+                name = "Blinds up",
+                enabled = true,
+                triggerJson = """{"type":"time","minuteOfDay":540,"days":[1,2,3,4,5]}""",
+                conditionsJson =
+                    """[{"type":"device","deviceId":5,"deviceName":"Bedroom 1","kind":"SHUTTER","check":"OFF",""" +
+                        """"more":[{"id":6,"name":"Bedroom 2"}],"match":"ALL"},""" +
+                        """{"type":"holiday","calendar":"PORTUGAL","isHoliday":false,"includeOptional":true,"extraDays":[624]},""" +
+                        """{"type":"weather","measure":"SUNLIGHT","comparison":"AT_LEAST","value":150.0,""" +
+                        """"latitude":41.15,"longitude":-8.61}]""",
+                actionsJson = "[]",
+                askFirst = true,
+            )
+
+        val automation = mapper.toDomain(entity)!!
+
+        assertEquals(
+            listOf(
+                AppCondition.DeviceState(
+                    devices = listOf(DeviceRef(5, "Bedroom 1"), DeviceRef(6, "Bedroom 2")),
+                    kind = DeviceStateKind.SHUTTER,
+                    check = DeviceStateCheck.OFF,
+                    match = DeviceMatch.ALL,
+                ),
+                AppCondition.Holiday(
+                    HolidayCalendar.PORTUGAL,
+                    isHoliday = false,
+                    includeOptional = true,
+                    extraDays = setOf(MonthDay.of(6, 24)),
+                ),
+                AppCondition.Weather(WeatherMeasure.SUNLIGHT, Comparison.AT_LEAST, 150.0, GeoPoint(41.15, -8.61)),
+            ),
+            automation.conditions,
+        )
+        assertTrue(automation.askFirst)
+    }
+
+    @Test
+    fun `a row from before asking first existed runs without asking`() {
+        val entity =
+            AppAutomationEntity(
+                id = 2,
+                houseName = "Home",
+                name = "Old",
+                enabled = true,
+                triggerJson = """{"type":"wifi","ssid":"Home Net","transition":"CONNECT"}""",
+                actionsJson = "[]",
+            )
+
+        assertFalse(mapper.toDomain(entity)!!.askFirst)
     }
 
     @Test

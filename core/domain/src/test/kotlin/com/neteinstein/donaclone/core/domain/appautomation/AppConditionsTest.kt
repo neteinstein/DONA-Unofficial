@@ -1,18 +1,26 @@
 package com.neteinstein.donaclone.core.domain.appautomation
 
 import com.neteinstein.donaclone.core.model.AppCondition
+import com.neteinstein.donaclone.core.model.Comparison
+import com.neteinstein.donaclone.core.model.CurrentWeather
 import com.neteinstein.donaclone.core.model.Device
+import com.neteinstein.donaclone.core.model.DeviceMatch
+import com.neteinstein.donaclone.core.model.DeviceRef
 import com.neteinstein.donaclone.core.model.DeviceStateCheck
 import com.neteinstein.donaclone.core.model.DeviceStateKind
 import com.neteinstein.donaclone.core.model.GeoPoint
+import com.neteinstein.donaclone.core.model.HolidayCalendar
 import com.neteinstein.donaclone.core.model.PlacePresence
 import com.neteinstein.donaclone.core.model.SunPeriod
 import com.neteinstein.donaclone.core.model.TimeOfDay
+import com.neteinstein.donaclone.core.model.WeatherMeasure
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.MonthDay
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -134,5 +142,78 @@ class AppConditionsTest {
         // Offline: its state can't be trusted. Gone: nothing to check.
         assertFalse(holds(3, DeviceStateKind.SWITCH, DeviceStateCheck.ON))
         assertFalse(holds(99, DeviceStateKind.SWITCH, DeviceStateCheck.OFF))
+    }
+
+    @Test
+    fun `a holiday condition goes by the national calendar, Carnival and the user's own days`() {
+        val workingDay = AppCondition.Holiday(HolidayCalendar.PORTUGAL, isHoliday = false)
+        val dayOff = AppCondition.Holiday(HolidayCalendar.PORTUGAL, isHoliday = true)
+        val monday = LocalDate.of(2026, 12, 7)
+        val immaculateConception = LocalDate.of(2026, 12, 8)
+        val goodFriday = LocalDate.of(2026, 4, 3)
+
+        assertTrue(AppConditions.holidayHolds(workingDay, monday))
+        assertFalse(AppConditions.holidayHolds(dayOff, monday))
+        assertFalse(AppConditions.holidayHolds(workingDay, immaculateConception))
+        assertTrue(AppConditions.holidayHolds(dayOff, immaculateConception))
+        assertFalse(AppConditions.holidayHolds(workingDay, goodFriday))
+
+        // Carnival Tuesday and a town's own day only count when the condition says so.
+        val carnival = LocalDate.of(2026, 2, 17)
+        val saoJoao = LocalDate.of(2026, 6, 24)
+        assertTrue(AppConditions.holidayHolds(workingDay, carnival))
+        assertFalse(AppConditions.holidayHolds(workingDay.copy(includeOptional = true), carnival))
+        assertTrue(AppConditions.holidayHolds(workingDay, saoJoao))
+        assertFalse(AppConditions.holidayHolds(workingDay.copy(extraDays = setOf(MonthDay.of(6, 24))), saoJoao))
+        assertFalse(AppConditions.holidayHolds(workingDay.copy(extraDays = setOf(MonthDay.of(6, 24))), saoJoao.plusYears(1)))
+    }
+
+    @Test
+    fun `several devices, any of them or every one`() {
+        val blinds = listOf(DeviceRef(1, "Bedroom 1"), DeviceRef(2, "Bedroom 2"), DeviceRef(3, "Bedroom 3"))
+        val anyOpen = AppCondition.DeviceState(blinds, DeviceStateKind.SHUTTER, DeviceStateCheck.ON, match = DeviceMatch.ANY)
+        val allOpen = anyOpen.copy(match = DeviceMatch.ALL)
+        val allClosed = AppCondition.DeviceState(blinds, DeviceStateKind.SHUTTER, DeviceStateCheck.OFF, match = DeviceMatch.ALL)
+
+        fun shutters(vararg percentages: Int) = percentages.mapIndexed { index, open -> Device.Shutter(id = index + 1, name = "B", percentage = open) }
+
+        val oneOpen = shutters(0, 35, 0)
+        assertTrue(AppConditions.deviceHolds(anyOpen, oneOpen))
+        assertFalse(AppConditions.deviceHolds(allOpen, oneOpen))
+        assertFalse(AppConditions.deviceHolds(allClosed, oneOpen))
+
+        val noneOpen = shutters(0, 0, 0)
+        assertFalse(AppConditions.deviceHolds(anyOpen, noneOpen))
+        assertTrue(AppConditions.deviceHolds(allClosed, noneOpen))
+
+        assertTrue(AppConditions.deviceHolds(allOpen, shutters(100, 35, 5)))
+    }
+
+    @Test
+    fun `an offline or missing device can't make any true, and makes all false`() {
+        val blinds = listOf(DeviceRef(1, "Bedroom 1"), DeviceRef(2, "Bedroom 2"))
+        val anyOpen = AppCondition.DeviceState(blinds, DeviceStateKind.SHUTTER, DeviceStateCheck.ON, match = DeviceMatch.ANY)
+        val allClosed = AppCondition.DeviceState(blinds, DeviceStateKind.SHUTTER, DeviceStateCheck.OFF, match = DeviceMatch.ALL)
+        val closed = Device.Shutter(id = 1, name = "B", percentage = 0)
+        val openButOffline = Device.Shutter(id = 2, name = "B", percentage = 80, online = false)
+
+        assertFalse(AppConditions.deviceHolds(anyOpen, listOf(closed, openButOffline)))
+        assertFalse(AppConditions.deviceHolds(allClosed, listOf(closed, openButOffline)))
+        assertFalse(AppConditions.deviceHolds(allClosed, listOf(closed)))
+    }
+
+    @Test
+    fun `weather, at least and at most, and a reading the service didn't give`() {
+        val weather = CurrentWeather(mapOf(WeatherMeasure.CLOUD_COVER to 80.0, WeatherMeasure.RAIN to 0.0))
+        val cloudy = AppCondition.Weather(WeatherMeasure.CLOUD_COVER, Comparison.AT_LEAST, 70.0, home)
+        val raining = AppCondition.Weather(WeatherMeasure.RAIN, Comparison.AT_LEAST, 0.1, home)
+        val dry = AppCondition.Weather(WeatherMeasure.RAIN, Comparison.AT_MOST, 0.0, home)
+
+        assertTrue(AppConditions.weatherHolds(cloudy, weather))
+        assertTrue(AppConditions.weatherHolds(cloudy.copy(value = 80.0), weather))
+        assertFalse(AppConditions.weatherHolds(cloudy.copy(comparison = Comparison.AT_MOST), weather))
+        assertFalse(AppConditions.weatherHolds(raining, weather))
+        assertTrue(AppConditions.weatherHolds(dry, weather))
+        assertFalse(AppConditions.weatherHolds(AppCondition.Weather(WeatherMeasure.SUNLIGHT, Comparison.AT_MOST, 100.0, home), weather))
     }
 }

@@ -40,15 +40,41 @@ account, and no telemetry involved.
   100 m to 5 km, using Google Play services geofencing), at sunrise or sunset (with an
   offset, worked out on the phone), at a time of day on chosen days, or when the phone
   joins or leaves a Wi-Fi network. Each one can also have any number of conditions,
-  all of which must hold for it to run: a time window, dark or daylight, being at or away
-  from home, being on a Wi-Fi network or not, and the state of any number of hub devices
-  (a light on or off, a dimmer or blind at or above/below a level, a sensor active, a
-  reading above/below a value). Device states are read from the hub once the phone has
-  signed in for the run; if a condition doesn't hold, nothing is sent and no notification
-  is shown. Each one runs hub scenes and/or switches lights and sockets, sets dimmers, and opens,
-  closes or positions blinds and garage doors. They work with the app closed: the phone
-  signs in to the hub just for the run (or uses the app's session if it's open on that
-  house) and shows a quiet notification afterwards. They need location "all the time"
+  all of which must hold for it to run: a time window, dark or daylight, today being (or
+  not being) a public holiday, the weather at the house, being at or away from home,
+  being on a Wi-Fi network or not, and the state of hub devices (a light on or off, a
+  dimmer or blind at or above/below a level, a sensor active, a reading above/below a
+  value). A device condition can cover several devices of a kind at once, chosen from a
+  list grouped by room, and hold when any one of them is in that state or only when
+  every one is ("any of the bedroom blinds is open"). Device states are read from the
+  hub once the phone has signed in for the run; if a condition doesn't hold, nothing is
+  sent and no notification is shown. Each one runs hub scenes and/or switches lights and
+  sockets, sets dimmers, and opens, closes or positions blinds and garage doors; several
+  devices of a kind can be given the same command in one go. They work with the app
+  closed: the phone signs in to the hub just for the run (or uses the app's session if
+  it's open on that house) and shows a quiet notification afterwards.
+  - *Ask me first.* An automation can ask instead of acting: once it's set off and its
+    conditions hold, the phone shows a notification with "Yes, run it" and "Not now",
+    and the actions are only sent on a yes (which, on a locked phone, needs unlocking
+    first). The conditions are checked before asking, so it doesn't ask when there's
+    nothing to do; an unanswered question goes away after 6 hours. The question goes to
+    the phone the automation lives on: there is no server to push it to anyone else.
+    Without notification permission it can't ask, so it never runs.
+  - *Public holidays* are worked out on the phone (`PublicHolidays` in `core:domain`):
+    Portugal's thirteen national holidays, the Easter-based ones included, optionally
+    Carnival Tuesday, plus any yearly dates of your own for a town's holiday. Nothing is
+    downloaded, so a holiday the law adds or drops needs an app update.
+  - *The weather* (cloud cover, sunlight strength, temperature, rain, wind) comes from
+    [Open-Meteo](https://open-meteo.com)'s free forecast API, asked for the house's
+    location rounded to two decimal places (about a kilometre) each time an automation
+    with a weather condition is set off. It's the only thing the app asks an outside
+    service about the house, and it's there for when a house's own light or weather
+    sensor can't be trusted; "dark or daylight" needs neither, being sunrise and sunset
+    calculated from the house's coordinates. If the weather can't be fetched the run is
+    retried and then reported as failed, rather than guessed at. The reply's parsing is
+    tested against Open-Meteo's documented format, not yet against a captured reply.
+
+  They need location "all the time"
   for location and Wi-Fi triggers or conditions, and work best with "Alarms & reminders"
   allowed for sun and time triggers. A Wi-Fi disconnect only counts after two minutes off the network, and
   with the app closed Android can take up to 15 minutes to let it notice.

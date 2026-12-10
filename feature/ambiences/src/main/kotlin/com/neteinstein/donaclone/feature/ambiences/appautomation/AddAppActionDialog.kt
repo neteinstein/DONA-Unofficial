@@ -48,34 +48,47 @@ import com.neteinstein.donaclone.core.model.Device
 import com.neteinstein.donaclone.core.model.DeviceCommand
 import kotlin.math.roundToInt
 
-/** Picks one action: a scene to run, or a device and what to do with it. */
+/**
+ * Picks what to do: a scene to run, or one or more devices of a kind and the one thing to do with
+ * them all (close every bedroom's blind), which comes back as an action per device.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AddAppActionDialog(
     devices: List<Device>,
     scenes: List<Ambience>,
-    onAdd: (AppAction) -> Unit,
+    roomNames: Map<Int, String>,
+    onAdd: (List<AppAction>) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var showScenes by remember { mutableStateOf(devices.isEmpty()) }
-    var device by remember { mutableStateOf<Device?>(null) }
+    var selected by remember { mutableStateOf(emptyList<Device>()) }
+    var choosingCommand by remember { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(28.dp), tonalElevation = 6.dp) {
             Column(modifier = Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                val chosen = device
-                Text(
-                    text = chosen?.name ?: "Add an action",
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-                if (chosen != null) {
-                    DeviceCommandPicker(
-                        device = chosen,
-                        onPick = { command -> onAdd(AppAction.ControlDevice(chosen.name, command)) },
+                val first = selected.firstOrNull()
+                if (choosingCommand && first != null) {
+                    Text(
+                        text = selected.singleOrNull()?.name ?: "${selected.size} devices",
+                        style = MaterialTheme.typography.headlineSmall,
                     )
-                    TextButton(onClick = { device = null }) { Text("Back") }
+                    if (selected.size > 1) {
+                        Text(
+                            selected.joinToString { it.name },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    DeviceCommandPicker(
+                        device = first,
+                        onPick = { command -> onAdd(selected.map { AppAction.ControlDevice(it.name, command.forDevice(it.id)) }) },
+                    )
+                    TextButton(onClick = { choosingCommand = false }) { Text("Back") }
                     return@Column
                 }
+                Text(text = "Add an action", style = MaterialTheme.typography.headlineSmall)
 
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     SegmentedButton(
@@ -102,32 +115,61 @@ internal fun AddAppActionDialog(
                             PickerRow(
                                 title = scene.name,
                                 icon = Icons.Filled.PlayCircle,
-                                onClick = { onAdd(AppAction.RunScene(scene.id, scene.name)) },
+                                onClick = { onAdd(listOf(AppAction.RunScene(scene.id, scene.name))) },
                             )
                         }
+                    } else if (devices.isEmpty()) {
+                        Text("This house has no devices the app can control.")
                     } else {
-                        if (devices.isEmpty()) Text("This house has no devices the app can control.")
-                        devices.forEach { candidate ->
-                            PickerRow(
-                                title = candidate.name,
-                                icon = iconForDevice(candidate),
-                                onClick = {
-                                    // A pulse only does one thing, so there's nothing more to ask.
-                                    if (candidate is Device.Pulse) {
-                                        onAdd(AppAction.ControlDevice(candidate.name, DeviceCommand.FirePulse(candidate.id)))
-                                    } else {
-                                        device = candidate
-                                    }
-                                },
-                            )
-                        }
+                        Text(
+                            "Tick one, or several of the same kind to do the same with them all.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        DeviceCheckList(
+                            devices = devices,
+                            roomNames = roomNames,
+                            isChecked = { it in selected },
+                            isEnabled = { first == null || it::class == first::class },
+                            icon = ::iconForDevice,
+                            onToggle = { device -> selected = if (device in selected) selected - device else selected + device },
+                        )
                     }
                 }
-                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Cancel") }
+                if (showScenes) {
+                    TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Cancel") }
+                } else {
+                    // A pulse only does one thing, so there's nothing more to ask.
+                    val pulses = first is Device.Pulse
+                    DialogButtons(
+                        backLabel = "Cancel",
+                        onBack = onDismiss,
+                        confirmLabel = if (pulses) "Add" else "Next",
+                        confirmEnabled = first != null,
+                        onConfirm = {
+                            if (pulses) {
+                                onAdd(selected.map { AppAction.ControlDevice(it.name, DeviceCommand.FirePulse(it.id)) })
+                            } else {
+                                choosingCommand = true
+                            }
+                        },
+                    )
+                }
             }
         }
     }
 }
+
+/** The same command, for the device with [id] instead. */
+internal fun DeviceCommand.forDevice(id: Int): DeviceCommand =
+    when (this) {
+        is DeviceCommand.SetBinaryOutput -> copy(deviceId = id)
+        is DeviceCommand.FirePulse -> copy(deviceId = id)
+        is DeviceCommand.SetShutterOpen -> copy(deviceId = id)
+        is DeviceCommand.SetShutterClosed -> copy(deviceId = id)
+        is DeviceCommand.SetShutterPercentage -> copy(deviceId = id)
+        is DeviceCommand.SetDimmerPercentage -> copy(deviceId = id)
+    }
 
 @Composable
 internal fun PickerRow(

@@ -55,7 +55,9 @@ core/
                          types every other layer speaks in.
   network/               DPU wire protocol: UDP discovery, the DomotalkSocket
                          WebSocket transport, request/response DTOs, the
-                         structural device-JSON mapper.
+                         structural device-JSON mapper. Also the two public-internet
+                         APIs: the release site and the weather forecast (Open-Meteo)
+                         that app automations' weather conditions read.
   database/              Room (HouseEntity/HouseDao) + DataStore (SessionPreferences).
   domain/                Pure Kotlin. Repository *interfaces* + use cases
                          (one class per action, `operator fun invoke`). Depends on
@@ -69,8 +71,9 @@ core/
                          libraries as `api` so feature/core modules get them for free).
   automation/            Background side of app-based automations (ones the phone runs,
                          not the hub): Play services geofences, sun/clock-time alarms,
-                         Wi-Fi watching, boot/update re-registration, and the WorkManager
-                         worker that signs in and sends the actions. Implements
+                         Wi-Fi watching, boot/update re-registration, the WorkManager
+                         worker that signs in and sends the actions, and the "run it?"
+                         notification of automations that ask first. Implements
                          `AppAutomationScheduler` and `PhoneContextRepository`.
 
 feature/

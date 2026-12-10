@@ -1,12 +1,19 @@
 package com.neteinstein.donaclone.core.domain.appautomation
 
+import com.neteinstein.donaclone.core.domain.holiday.PublicHolidays
 import com.neteinstein.donaclone.core.domain.sun.SunCalculator
 import com.neteinstein.donaclone.core.model.AppCondition
+import com.neteinstein.donaclone.core.model.Comparison
+import com.neteinstein.donaclone.core.model.CurrentWeather
 import com.neteinstein.donaclone.core.model.Device
+import com.neteinstein.donaclone.core.model.DeviceMatch
+import com.neteinstein.donaclone.core.model.DeviceRef
 import com.neteinstein.donaclone.core.model.DeviceStateCheck
 import com.neteinstein.donaclone.core.model.DeviceStateKind
 import com.neteinstein.donaclone.core.model.GeoPoint
 import com.neteinstein.donaclone.core.model.PlacePresence
+import java.time.LocalDate
+import java.time.MonthDay
 import java.time.ZonedDateTime
 import kotlin.math.asin
 import kotlin.math.cos
@@ -59,12 +66,50 @@ object AppConditions {
         ssid: String?,
     ): Boolean = (ssid != null && ssid == condition.ssid.trim()) == condition.connected
 
-    /** False for a device that's gone, or that the hub says is offline (its state is stale). */
+    /** Whether [date] is one of the condition's holidays (or one of its extra days), or isn't,
+     * whichever it asks for. */
+    fun holidayHolds(
+        condition: AppCondition.Holiday,
+        date: LocalDate,
+    ): Boolean {
+        val dayOff =
+            MonthDay.from(date) in condition.extraDays ||
+                PublicHolidays.of(condition.calendar, date.year, condition.includeOptional).any { it.date == date }
+        return dayOff == condition.isHoliday
+    }
+
+    /** False when the service didn't report what the condition looks at. */
+    fun weatherHolds(
+        condition: AppCondition.Weather,
+        weather: CurrentWeather,
+    ): Boolean {
+        val reading = weather[condition.measure] ?: return false
+        return when (condition.comparison) {
+            Comparison.AT_LEAST -> reading >= condition.value
+            Comparison.AT_MOST -> reading <= condition.value
+        }
+    }
+
+    /**
+     * Whether any one of the condition's devices is in the state it checks, or every one of
+     * them, as it asks. A device that's gone, or that the hub says is offline (its state is
+     * stale), is never in that state: it can't make "any" true and it makes "all" false.
+     */
     fun deviceHolds(
         condition: AppCondition.DeviceState,
         devices: List<Device>,
+    ): Boolean =
+        when (condition.match) {
+            DeviceMatch.ANY -> condition.devices.any { deviceHolds(it, condition, devices) }
+            DeviceMatch.ALL -> condition.devices.all { deviceHolds(it, condition, devices) }
+        }
+
+    private fun deviceHolds(
+        ref: DeviceRef,
+        condition: AppCondition.DeviceState,
+        devices: List<Device>,
     ): Boolean {
-        val device = devices.firstOrNull { it.id == condition.deviceId && kindOf(it) == condition.kind } ?: return false
+        val device = devices.firstOrNull { it.id == ref.id && kindOf(it) == condition.kind } ?: return false
         if (!device.online) return false
         val level =
             when (device) {

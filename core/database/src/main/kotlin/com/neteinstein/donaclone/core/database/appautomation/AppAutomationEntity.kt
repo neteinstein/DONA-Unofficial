@@ -20,4 +20,6 @@ data class AppAutomationEntity(
     /** Added in version 4; rows from before then have no conditions. */
     @ColumnInfo(defaultValue = "[]") val conditionsJson: String = "[]",
     val actionsJson: String,
+    /** Added in version 6; rows from before then run without asking. */
+    @ColumnInfo(defaultValue = "0") val askFirst: Boolean = false,
 )

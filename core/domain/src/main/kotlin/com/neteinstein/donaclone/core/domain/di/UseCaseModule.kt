@@ -23,6 +23,7 @@ import com.neteinstein.donaclone.core.domain.usecase.GetAuditLogUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetAutomationDetailUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetCurrentLocationUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetCurrentSessionUseCase
+import com.neteinstein.donaclone.core.domain.usecase.GetCurrentWeatherUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetCurrentWifiSsidUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetDeviceMotionUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetDevicesUseCase
@@ -131,6 +132,7 @@ val useCaseModule =
         factoryOf(::GetWifiTriggeredAutomationsUseCase)
         factoryOf(::GetCurrentLocationUseCase)
         factoryOf(::GetCurrentWifiSsidUseCase)
+        factoryOf(::GetCurrentWeatherUseCase)
         factoryOf(::GetNextTriggerTimeUseCase)
         // One instance, so its lock really does make overlapping background runs take turns.
         singleOf(::RunAppAutomationUseCase)
