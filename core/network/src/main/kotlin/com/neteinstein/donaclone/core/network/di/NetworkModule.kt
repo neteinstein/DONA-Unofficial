@@ -4,6 +4,7 @@ import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFact
 import com.neteinstein.donaclone.core.network.api.DomotalkApi
 import com.neteinstein.donaclone.core.network.api.DomotalkApiImpl
 import com.neteinstein.donaclone.core.network.api.ReleasesApi
+import com.neteinstein.donaclone.core.network.api.WeatherApi
 import com.neteinstein.donaclone.core.network.connectivity.ConnectivityObserver
 import com.neteinstein.donaclone.core.network.discovery.DiscoveryClient
 import com.neteinstein.donaclone.core.network.discovery.UdpDiscoveryClient
@@ -36,9 +37,10 @@ val networkModule =
         single<DiscoveryClient> { UdpDiscoveryClient() }
         single { ConnectivityObserver(get()) }
 
-        // Plain, standard-TLS client for the public internet (the release site) - deliberately
-        // separate from the trust-all client above, which exists only to reach the local hub's
-        // commonly self-signed certificate and must never be reused for a real internet endpoint.
+        // Plain, standard-TLS client for the public internet (the release site and the weather
+        // service) - deliberately separate from the trust-all client above, which exists only to
+        // reach the local hub's commonly self-signed certificate and must never be reused for a
+        // real internet endpoint.
         single<OkHttpClient>(named(RELEASES_QUALIFIER)) {
             OkHttpClient.Builder()
                 .addInterceptor { chain ->
@@ -61,5 +63,14 @@ val networkModule =
                 .addConverterFactory(get<Json>().asConverterFactory("application/json".toMediaType()))
                 .build()
                 .create(ReleasesApi::class.java)
+        }
+        single<WeatherApi> {
+            Retrofit
+                .Builder()
+                .baseUrl(WeatherApi.BASE_URL)
+                .client(get(named(RELEASES_QUALIFIER)))
+                .addConverterFactory(get<Json>().asConverterFactory("application/json".toMediaType()))
+                .build()
+                .create(WeatherApi::class.java)
         }
     }

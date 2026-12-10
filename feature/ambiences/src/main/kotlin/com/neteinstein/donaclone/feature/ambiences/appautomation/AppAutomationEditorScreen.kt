@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -64,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -161,6 +163,8 @@ fun AppAutomationEditorRoute(
                 onRemoveCondition = viewModel::removeCondition,
                 onAddAction = viewModel::addAction,
                 onRemoveAction = viewModel::removeAction,
+                onAskFirstChange = viewModel::setAskFirst,
+                onLoadWeather = viewModel::loadWeather,
                 onRetryPicker = viewModel::retryPickerOptions,
                 onMessageShown = viewModel::messageShown,
                 onAllowLocation = requestLocation,
@@ -210,6 +214,9 @@ data class AppAutomationEditorCallbacks(
     val onRemoveCondition: (Int) -> Unit,
     val onAddAction: (AppAction) -> Unit,
     val onRemoveAction: (Int) -> Unit,
+    val onAskFirstChange: (Boolean) -> Unit,
+    /** Looks up the weather at the automation's place, for a weather condition's form. */
+    val onLoadWeather: () -> Unit,
     val onRetryPicker: () -> Unit,
     val onMessageShown: () -> Unit,
     val onAllowLocation: () -> Unit,
@@ -258,6 +265,11 @@ fun AppAutomationEditorScreen(
                     place = state.place,
                     isLocating = state.isLocating,
                     devices = state.conditionDevices,
+                    roomNames = state.roomNames,
+                    weather = state.weather,
+                    isLoadingWeather = state.isLoadingWeather,
+                    weatherError = state.weatherError,
+                    onLoadWeather = callbacks.onLoadWeather,
                     onUseCurrentLocation = callbacks.onUseCurrentLocation,
                     onUseCurrentWifi = callbacks.onUseCurrentWifiFor,
                 ),
@@ -272,8 +284,9 @@ fun AppAutomationEditorScreen(
         AddAppActionDialog(
             devices = state.devices,
             scenes = state.scenes,
-            onAdd = { action ->
-                callbacks.onAddAction(action)
+            roomNames = state.roomNames,
+            onAdd = { actions ->
+                actions.forEach(callbacks.onAddAction)
                 addingAction = false
             },
             onDismiss = { addingAction = false },
@@ -373,6 +386,7 @@ fun AppAutomationEditorScreen(
                 Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 TextButton(onClick = callbacks.onRetryPicker) { Text("Try again") }
             }
+            AskFirstRow(askFirst = state.askFirst, onChange = callbacks.onAskFirstChange)
 
             if (!state.isNew) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -607,7 +621,8 @@ private fun ConditionList(
 ) {
     Text(
         if (conditions.isEmpty()) {
-            "Optional. Add things that must be true for it to run, like “it's dark” or “the garage door is closed”."
+            "Optional. Add things that must be true for it to run, like “it's dark”, “today isn't a public " +
+                "holiday” or “any of the bedroom blinds is open”."
         } else {
             "All of these must be true when it's set off, or it does nothing. Run now (▶) skips them."
         },
@@ -676,6 +691,35 @@ private fun ActionList(
     }
 }
 
+/** Whether to send the actions straight away or put the question to the user first. */
+@Composable
+private fun AskFirstRow(
+    askFirst: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().toggleable(value = askFirst, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text("Ask me first", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                if (askFirst) {
+                    "When it's set off and the conditions hold, this phone gets a notification asking whether to " +
+                        "run it. Nothing is sent to the house unless you tap Yes; unanswered, the question goes away " +
+                        "after 6 hours."
+                } else {
+                    "Off: it runs by itself as soon as it's set off and the conditions hold."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = askFirst, onCheckedChange = null)
+    }
+}
+
 @Composable
 private fun PermissionNotes(
     state: AppAutomationEditorUiState,
@@ -719,7 +763,17 @@ private fun PermissionNotes(
                 )
             }
             if (!permissions.notifications) {
-                add(PermissionNote("Notifications", "To let you know when it runs, or couldn't.", callbacks.onAllowNotifications))
+                add(
+                    PermissionNote(
+                        "Notifications",
+                        if (state.askFirst) {
+                            "Needed to ask you: without them there's no question, so this would never run."
+                        } else {
+                            "To let you know when it runs, or couldn't."
+                        },
+                        callbacks.onAllowNotifications,
+                    ),
+                )
             }
         }
     if (notes.isEmpty()) return

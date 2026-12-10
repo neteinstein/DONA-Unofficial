@@ -1,6 +1,7 @@
 package com.neteinstein.donaclone.core.model
 
 import java.time.DayOfWeek
+import java.time.MonthDay
 
 /**
  * An automation that lives on this phone rather than on the hub: the phone itself notices the
@@ -12,6 +13,9 @@ import java.time.DayOfWeek
  * home, the kitchen light is off, ...) or nothing is sent: the trigger says *when* to look, the
  * conditions say whether to act.
  *
+ * With [askFirst], a trigger whose conditions all hold doesn't send anything yet: the phone asks
+ * its user (a notification with a yes and a no) and only sends the actions on a yes.
+ *
  * Scoped to one saved house ([houseName]), since that's whose hub the actions go to.
  */
 data class AppAutomation(
@@ -22,6 +26,7 @@ data class AppAutomation(
     val trigger: AppTrigger,
     val conditions: List<AppCondition> = emptyList(),
     val actions: List<AppAction>,
+    val askFirst: Boolean = false,
 )
 
 data class GeoPoint(
@@ -84,7 +89,8 @@ data class TimeOfDay(
 
 /**
  * Something that has to be true, at the moment an automation's trigger fires, for it to go
- * ahead. An automation's conditions are all required (AND); there is no OR.
+ * ahead. An automation's conditions are all required (AND); the only OR is inside a device
+ * condition, across its devices ([DeviceMatch.ANY]).
  */
 sealed interface AppCondition {
     /**
@@ -123,22 +129,79 @@ sealed interface AppCondition {
     ) : AppCondition
 
     /**
-     * A device of the house is in a given state, as the hub reports it when the trigger fires.
-     * [value] is the threshold for [DeviceStateCheck.AT_LEAST] and [DeviceStateCheck.AT_MOST]: a
-     * percentage for dimmers and blinds, the reading itself for a measurement. [deviceName] is
-     * only for showing it back to the user; [kind] says which of the hub's lists [deviceId] is in.
+     * Devices of the house are in a given state, as the hub reports it when the trigger fires:
+     * any one of [devices] or every one of them, as [match] says (with a single device the two
+     * are the same). [value] is the threshold for [DeviceStateCheck.AT_LEAST] and
+     * [DeviceStateCheck.AT_MOST]: a percentage for dimmers and blinds, the reading itself for a
+     * measurement. All of [devices] are of one [kind], which says which of the hub's lists their
+     * ids are in.
      */
     data class DeviceState(
-        val deviceId: Int,
-        val deviceName: String,
+        val devices: List<DeviceRef>,
         val kind: DeviceStateKind,
         val check: DeviceStateCheck,
         val value: Double? = null,
+        val match: DeviceMatch = DeviceMatch.ANY,
+    ) : AppCondition {
+        init {
+            require(devices.isNotEmpty()) { "A device condition needs a device" }
+        }
+
+        /** A condition on one device. */
+        constructor(
+            deviceId: Int,
+            deviceName: String,
+            kind: DeviceStateKind,
+            check: DeviceStateCheck,
+            value: Double? = null,
+        ) : this(listOf(DeviceRef(deviceId, deviceName)), kind, check, value)
+    }
+
+    /**
+     * Today is ([isHoliday]) or isn't a public holiday on [calendar], going by the phone's own
+     * date. [includeOptional] also counts the days most people get off without their being
+     * official (see [HolidayCalendar]); [extraDays] adds days of the user's own every year, for
+     * a town's holiday.
+     */
+    data class Holiday(
+        val calendar: HolidayCalendar,
+        val isHoliday: Boolean,
+        val includeOptional: Boolean = false,
+        val extraDays: Set<MonthDay> = emptySet(),
+    ) : AppCondition
+
+    /**
+     * The weather at [location] right now, as an online forecast service reports it: [measure]
+     * is [value] or more, or [value] or less. Nothing to do with the house's own sensors, which
+     * is the point when one of those can't be trusted.
+     */
+    data class Weather(
+        val measure: WeatherMeasure,
+        val comparison: Comparison,
+        val value: Double,
+        val location: GeoPoint,
     ) : AppCondition
 
     /** Whether checking this needs the hub (a device's state) rather than just the phone. */
     val needsHub: Boolean get() = this is DeviceState
 }
+
+/** A device as a condition refers to it; [name] is only for showing it back to the user. */
+data class DeviceRef(
+    val id: Int,
+    val name: String,
+)
+
+/** How many of a condition's devices have to be in the state it checks. */
+enum class DeviceMatch { ANY, ALL }
+
+/** Whose public holidays a [AppCondition.Holiday] goes by. */
+enum class HolidayCalendar {
+    /** Portugal's thirteen national holidays. Optional: Carnival Tuesday. */
+    PORTUGAL,
+}
+
+enum class Comparison { AT_LEAST, AT_MOST }
 
 enum class SunPeriod { DARK, DAYLIGHT }
 

@@ -4,21 +4,27 @@ import com.neteinstein.donaclone.core.model.AppAction
 import com.neteinstein.donaclone.core.model.AppAutomation
 import com.neteinstein.donaclone.core.model.AppCondition
 import com.neteinstein.donaclone.core.model.AppTrigger
+import com.neteinstein.donaclone.core.model.Comparison
 import com.neteinstein.donaclone.core.model.DeviceCommand
+import com.neteinstein.donaclone.core.model.DeviceMatch
+import com.neteinstein.donaclone.core.model.DeviceRef
 import com.neteinstein.donaclone.core.model.DeviceStateCheck
 import com.neteinstein.donaclone.core.model.DeviceStateKind
 import com.neteinstein.donaclone.core.model.GeoPoint
+import com.neteinstein.donaclone.core.model.HolidayCalendar
 import com.neteinstein.donaclone.core.model.LocationTransition
 import com.neteinstein.donaclone.core.model.PlacePresence
 import com.neteinstein.donaclone.core.model.SunEvent
 import com.neteinstein.donaclone.core.model.SunPeriod
 import com.neteinstein.donaclone.core.model.TimeOfDay
+import com.neteinstein.donaclone.core.model.WeatherMeasure
 import com.neteinstein.donaclone.core.model.WifiTransition
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.DayOfWeek
 import java.time.DayOfWeek.MONDAY
 import java.time.DayOfWeek.WEDNESDAY
+import java.time.MonthDay
 
 class AppAutomationTextTest {
     private val home = GeoPoint(38.72, -9.14)
@@ -66,6 +72,94 @@ class AppAutomationTextTest {
             "Temperature reads 21.5 or more",
             text(AppCondition.DeviceState(6, "Temperature", DeviceStateKind.MEASUREMENT, DeviceStateCheck.AT_LEAST, 21.5)),
         )
+    }
+
+    private val bedroomBlinds = listOf(DeviceRef(1, "Bedroom 1"), DeviceRef(2, "Bedroom 2"), DeviceRef(3, "Bedroom 3"))
+
+    @Test
+    fun `several devices read as any of them or each of them`() {
+        val anyOpen = AppCondition.DeviceState(bedroomBlinds, DeviceStateKind.SHUTTER, DeviceStateCheck.ON, match = DeviceMatch.ANY)
+
+        assertEquals("Any of Bedroom 1, Bedroom 2 or Bedroom 3 is open", AppAutomationText.condition(anyOpen))
+        assertEquals(
+            "Each of Bedroom 1, Bedroom 2 and Bedroom 3 is closed",
+            AppAutomationText.condition(anyOpen.copy(check = DeviceStateCheck.OFF, match = DeviceMatch.ALL)),
+        )
+        assertEquals(
+            "Any of Hall or Porch is on",
+            AppAutomationText.condition(
+                AppCondition.DeviceState(
+                    listOf(DeviceRef(1, "Hall"), DeviceRef(2, "Porch")),
+                    DeviceStateKind.SWITCH,
+                    DeviceStateCheck.ON,
+                ),
+            ),
+        )
+        // After "if" or "and" it starts with "any", not a device's name, so it's lower-case.
+        assertEquals("any of Bedroom 1, Bedroom 2 or Bedroom 3 is open", AppAutomationText.clause(anyOpen))
+    }
+
+    @Test
+    fun `holiday conditions name the country and what else counts`() {
+        val workingDay = AppCondition.Holiday(HolidayCalendar.PORTUGAL, isHoliday = false)
+
+        assertEquals("Today isn't a public holiday in Portugal", AppAutomationText.condition(workingDay))
+        assertEquals("Today is a public holiday in Portugal", AppAutomationText.condition(workingDay.copy(isHoliday = true)))
+        assertEquals(
+            "Today isn't a public holiday in Portugal (counting Carnival Tuesday)",
+            AppAutomationText.condition(workingDay.copy(includeOptional = true)),
+        )
+        assertEquals(
+            "Today isn't a public holiday in Portugal (counting Carnival Tuesday and 2 days of mine)",
+            AppAutomationText.condition(workingDay.copy(includeOptional = true, extraDays = setOf(MonthDay.of(6, 24), MonthDay.of(6, 13)))),
+        )
+        assertEquals(
+            "Today isn't a public holiday in Portugal (counting 1 day of mine)",
+            AppAutomationText.condition(workingDay.copy(extraDays = setOf(MonthDay.of(6, 24)))),
+        )
+        assertEquals("today isn't a public holiday in Portugal", AppAutomationText.clause(workingDay))
+        assertEquals("24 Jun", AppAutomationText.yearlyDay(MonthDay.of(6, 24)))
+    }
+
+    @Test
+    fun `weather conditions and readings`() {
+        fun text(
+            measure: WeatherMeasure,
+            comparison: Comparison,
+            value: Double,
+        ) = AppAutomationText.condition(AppCondition.Weather(measure, comparison, value, home))
+
+        assertEquals("The sky is 70% cloudy or more", text(WeatherMeasure.CLOUD_COVER, Comparison.AT_LEAST, 70.0))
+        assertEquals("Sunlight outside is 100 W/m² or less", text(WeatherMeasure.SUNLIGHT, Comparison.AT_MOST, 100.0))
+        assertEquals("It's 25 °C or warmer outside", text(WeatherMeasure.TEMPERATURE, Comparison.AT_LEAST, 25.0))
+        assertEquals("It's -2 °C or colder outside", text(WeatherMeasure.TEMPERATURE, Comparison.AT_MOST, -2.0))
+        assertEquals("It's raining", text(WeatherMeasure.RAIN, Comparison.AT_LEAST, 0.1))
+        assertEquals("It isn't raining", text(WeatherMeasure.RAIN, Comparison.AT_MOST, 0.0))
+        assertEquals("The wind is 40 km/h or more", text(WeatherMeasure.WIND, Comparison.AT_LEAST, 40.0))
+
+        assertEquals("62% cloud", AppAutomationText.weatherReading(WeatherMeasure.CLOUD_COVER, 62.0))
+        assertEquals("230 W/m² of sunlight", AppAutomationText.weatherReading(WeatherMeasure.SUNLIGHT, 230.0))
+        assertEquals("13.4 °C", AppAutomationText.weatherReading(WeatherMeasure.TEMPERATURE, 13.4))
+        assertEquals("no rain", AppAutomationText.weatherReading(WeatherMeasure.RAIN, 0.0))
+        assertEquals("0.3 mm of rain in the last 15 min", AppAutomationText.weatherReading(WeatherMeasure.RAIN, 0.3))
+    }
+
+    @Test
+    fun `the list summary shortens a long device list and says when it asks first`() {
+        val sunset =
+            AppAutomation(
+                houseName = "Home",
+                name = "Blinds down",
+                trigger = AppTrigger.Sun(SunEvent.SUNSET, 0, home),
+                conditions =
+                    listOf(AppCondition.DeviceState(bedroomBlinds, DeviceStateKind.SHUTTER, DeviceStateCheck.ON, match = DeviceMatch.ANY)),
+                actions = emptyList(),
+                askFirst = true,
+            )
+
+        assertEquals("At sunset · if any of 3 blinds is open · asks first", AppAutomationText.summary(sunset))
+        assertEquals("At sunset · asks first", AppAutomationText.summary(sunset.copy(conditions = emptyList())))
+        assertEquals("At sunset · if any of 3 blinds is open", AppAutomationText.summary(sunset.copy(askFirst = false)))
     }
 
     @Test

@@ -4,15 +4,21 @@ import com.neteinstein.donaclone.core.model.AppAction
 import com.neteinstein.donaclone.core.model.AppAutomation
 import com.neteinstein.donaclone.core.model.AppCondition
 import com.neteinstein.donaclone.core.model.AppTrigger
+import com.neteinstein.donaclone.core.model.Comparison
 import com.neteinstein.donaclone.core.model.DeviceCommand
+import com.neteinstein.donaclone.core.model.DeviceMatch
 import com.neteinstein.donaclone.core.model.DeviceStateCheck
 import com.neteinstein.donaclone.core.model.DeviceStateKind
+import com.neteinstein.donaclone.core.model.HolidayCalendar
 import com.neteinstein.donaclone.core.model.LocationTransition
 import com.neteinstein.donaclone.core.model.PlacePresence
 import com.neteinstein.donaclone.core.model.SunEvent
 import com.neteinstein.donaclone.core.model.SunPeriod
+import com.neteinstein.donaclone.core.model.WeatherMeasure
 import com.neteinstein.donaclone.core.model.WifiTransition
 import java.time.DayOfWeek
+import java.time.MonthDay
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.floor
@@ -40,15 +46,17 @@ internal object AppAutomationText {
                 }
         }
 
-    /** The trigger, followed by the conditions (just the one, or how many). */
+    /** The trigger, followed by the conditions (just the one, or how many) and whether it asks. */
     fun summary(automation: AppAutomation): String {
         val conditions = automation.conditions
         val trigger = trigger(automation.trigger)
-        return when (conditions.size) {
-            0 -> trigger
-            1 -> "$trigger · if ${shortClause(conditions.single())}"
-            else -> "$trigger · if ${conditions.size} conditions hold"
-        }
+        val whenAndIf =
+            when (conditions.size) {
+                0 -> trigger
+                1 -> "$trigger · if ${shortClause(conditions.single())}"
+                else -> "$trigger · if ${conditions.size} conditions hold"
+            }
+        return if (automation.askFirst) "$whenAndIf · asks first" else whenAndIf
     }
 
     /** A name for an automation the user didn't name. */
@@ -73,19 +81,25 @@ internal object AppAutomationText {
      * with a device's name or with "I'm".
      */
     fun clause(condition: AppCondition): String =
-        when (condition) {
-            is AppCondition.DeviceState, is AppCondition.Location -> condition(condition)
+        when {
+            condition is AppCondition.DeviceState && condition.devices.size == 1 -> condition(condition)
+            condition is AppCondition.Location -> condition(condition)
             else -> condition(condition).replaceFirstChar { it.lowercase() }
         }
 
-    /** Like [clause], but without the sunrise/sunset detail, to fit on a card. */
+    /** Like [clause], but without the sunrise/sunset detail or a long list of devices, to fit
+     * on a card. */
     private fun shortClause(condition: AppCondition): String =
-        when (condition) {
-            is AppCondition.Sun ->
+        when {
+            condition is AppCondition.Sun ->
                 when (condition.period) {
                     SunPeriod.DARK -> "it's dark"
                     SunPeriod.DAYLIGHT -> "it's daylight"
                 }
+            condition is AppCondition.DeviceState && condition.devices.size > MAX_NAMES_ON_A_CARD -> {
+                val which = if (condition.match == DeviceMatch.ANY) "any" else "each"
+                "$which of ${condition.devices.size} ${deviceNoun(condition.kind)} ${deviceState(condition.kind, condition.check, condition.value)}"
+            }
             else -> clause(condition)
         }
 
@@ -104,7 +118,92 @@ internal object AppAutomationText {
                 }
             is AppCondition.Wifi ->
                 if (condition.connected) "The phone is on “${condition.ssid}”" else "The phone isn't on “${condition.ssid}”"
-            is AppCondition.DeviceState -> "${condition.deviceName} ${deviceState(condition.kind, condition.check, condition.value)}"
+            is AppCondition.DeviceState -> {
+                val state = deviceState(condition.kind, condition.check, condition.value)
+                val names = condition.devices.map { it.name }
+                when {
+                    names.size == 1 -> "${names.single()} $state"
+                    condition.match == DeviceMatch.ANY -> "Any of ${list(names, "or")} $state"
+                    else -> "Each of ${list(names, "and")} $state"
+                }
+            }
+            is AppCondition.Holiday -> {
+                val place = calendar(condition.calendar)
+                val extras = condition.extraDays.size
+                val also =
+                    listOfNotNull(
+                        optionalHoliday(condition.calendar).takeIf { condition.includeOptional },
+                        (if (extras == 1) "1 day of mine" else "$extras days of mine").takeIf { extras > 0 },
+                    )
+                val days = "a public holiday in $place" + if (also.isEmpty()) "" else " (counting ${also.joinToString(" and ")})"
+                if (condition.isHoliday) "Today is $days" else "Today isn't $days"
+            }
+            is AppCondition.Weather -> weather(condition.measure, condition.comparison, condition.value)
+        }
+
+    /** "A", "A or B", "A, B or C". */
+    private fun list(
+        names: List<String>,
+        last: String,
+    ): String = if (names.size < 2) names.joinToString() else "${names.dropLast(1).joinToString(", ")} $last ${names.last()}"
+
+    /** What several devices of [kind] are called together. */
+    fun deviceNoun(kind: DeviceStateKind): String =
+        when (kind) {
+            DeviceStateKind.SWITCH -> "switches"
+            DeviceStateKind.DIMMER -> "dimmers"
+            DeviceStateKind.SHUTTER -> "blinds"
+            DeviceStateKind.SENSOR -> "sensors"
+            DeviceStateKind.MEASUREMENT -> "readings"
+        }
+
+    fun calendar(calendar: HolidayCalendar): String =
+        when (calendar) {
+            HolidayCalendar.PORTUGAL -> "Portugal"
+        }
+
+    /** The day [calendar] counts only when asked to. */
+    fun optionalHoliday(calendar: HolidayCalendar): String =
+        when (calendar) {
+            HolidayCalendar.PORTUGAL -> "Carnival Tuesday"
+        }
+
+    /** "24 Jun". */
+    fun yearlyDay(day: MonthDay): String = day.format(YEARLY_DAY_FORMAT)
+
+    fun weather(
+        measure: WeatherMeasure,
+        comparison: Comparison,
+        value: Double,
+    ): String {
+        val atLeast = comparison == Comparison.AT_LEAST
+        val amount = number(value)
+        return when (measure) {
+            WeatherMeasure.CLOUD_COVER -> "The sky is $amount% cloudy or ${if (atLeast) "more" else "less"}"
+            WeatherMeasure.SUNLIGHT -> "Sunlight outside is $amount W/m² or ${if (atLeast) "more" else "less"}"
+            WeatherMeasure.TEMPERATURE -> "It's $amount °C or ${if (atLeast) "warmer" else "colder"} outside"
+            WeatherMeasure.RAIN ->
+                when {
+                    atLeast && value <= RAINING_MILLIMETERS -> "It's raining"
+                    atLeast -> "It's raining $amount mm or more in 15 min"
+                    value <= 0.0 -> "It isn't raining"
+                    else -> "It's raining $amount mm or less in 15 min"
+                }
+            WeatherMeasure.WIND -> "The wind is $amount km/h or ${if (atLeast) "more" else "less"}"
+        }
+    }
+
+    /** A weather reading with its unit, as in "Now: 62%". */
+    fun weatherReading(
+        measure: WeatherMeasure,
+        value: Double,
+    ): String =
+        when (measure) {
+            WeatherMeasure.CLOUD_COVER -> "${number(value)}% cloud"
+            WeatherMeasure.SUNLIGHT -> "${number(value)} W/m² of sunlight"
+            WeatherMeasure.TEMPERATURE -> "${number(value)} °C"
+            WeatherMeasure.RAIN -> if (value > 0.0) "${number(value)} mm of rain in the last 15 min" else "no rain"
+            WeatherMeasure.WIND -> "${number(value)} km/h wind"
         }
 
     /** What a device condition checks, after the device's name: "is on", "is at least 40% open". */
@@ -207,6 +306,11 @@ internal object AppAutomationText {
             if (meters % 1_000 == 0) "${meters / 1_000} km" else "%.1f km".format(Locale.ROOT, km)
         }
 
+    /** The least rain in a quarter of an hour that counts as "it's raining". */
+    const val RAINING_MILLIMETERS = 0.1
+
+    private const val MAX_NAMES_ON_A_CARD = 2
+    private val YEARLY_DAY_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
     private const val DAYS_IN_WEEK = 7
     private val WEEKEND = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
     private val WEEKDAYS = DayOfWeek.entries.toSet() - WEEKEND

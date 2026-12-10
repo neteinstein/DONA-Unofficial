@@ -5,15 +5,20 @@ import com.neteinstein.donaclone.core.model.AppAction
 import com.neteinstein.donaclone.core.model.AppAutomation
 import com.neteinstein.donaclone.core.model.AppCondition
 import com.neteinstein.donaclone.core.model.AppTrigger
+import com.neteinstein.donaclone.core.model.Comparison
 import com.neteinstein.donaclone.core.model.DeviceCommand
+import com.neteinstein.donaclone.core.model.DeviceMatch
+import com.neteinstein.donaclone.core.model.DeviceRef
 import com.neteinstein.donaclone.core.model.DeviceStateCheck
 import com.neteinstein.donaclone.core.model.DeviceStateKind
 import com.neteinstein.donaclone.core.model.GeoPoint
+import com.neteinstein.donaclone.core.model.HolidayCalendar
 import com.neteinstein.donaclone.core.model.LocationTransition
 import com.neteinstein.donaclone.core.model.PlacePresence
 import com.neteinstein.donaclone.core.model.SunEvent
 import com.neteinstein.donaclone.core.model.SunPeriod
 import com.neteinstein.donaclone.core.model.TimeOfDay
+import com.neteinstein.donaclone.core.model.WeatherMeasure
 import com.neteinstein.donaclone.core.model.WifiTransition
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -21,6 +26,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import timber.log.Timber
 import java.time.DayOfWeek
+import java.time.MonthDay
 
 /**
  * Turns [AppAutomation]s into rows and back. The trigger, conditions and actions go into JSON columns (see
@@ -45,6 +51,7 @@ class AppAutomationMapper {
             conditionsJson =
                 json.encodeToString(ListSerializer(ConditionDto.serializer()), automation.conditions.map { it.toDto() }),
             actionsJson = json.encodeToString(ListSerializer(ActionDto.serializer()), automation.actions.map { it.toDto() }),
+            askFirst = automation.askFirst,
         )
 
     /** Null for a row this version can't read (written by a newer version, say), which is then
@@ -60,6 +67,7 @@ class AppAutomationMapper {
                 conditions =
                     json.decodeFromString(ListSerializer(ConditionDto.serializer()), entity.conditionsJson).map { it.toDomain() },
                 actions = json.decodeFromString(ListSerializer(ActionDto.serializer()), entity.actionsJson).map { it.toDomain() },
+                askFirst = entity.askFirst,
             )
         }.onFailure { Timber.w(it, "Skipping unreadable app automation %d", entity.id) }
             .getOrNull()
@@ -90,7 +98,20 @@ class AppAutomationMapper {
             is AppCondition.Location ->
                 ConditionDto.Location(center.latitude, center.longitude, radiusMeters, presence.name)
             is AppCondition.Wifi -> ConditionDto.Wifi(ssid, connected)
-            is AppCondition.DeviceState -> ConditionDto.Device(deviceId, deviceName, kind.name, check.name, value)
+            is AppCondition.DeviceState ->
+                ConditionDto.Device(
+                    deviceId = devices.first().id,
+                    deviceName = devices.first().name,
+                    kind = kind.name,
+                    check = check.name,
+                    value = value,
+                    more = devices.drop(1).map { DeviceRefDto(it.id, it.name) },
+                    match = match.name,
+                )
+            is AppCondition.Holiday ->
+                ConditionDto.Holiday(calendar.name, isHoliday, includeOptional, extraDays.map { it.monthValue * 100 + it.dayOfMonth }.sorted())
+            is AppCondition.Weather ->
+                ConditionDto.Weather(measure.name, comparison.name, value, location.latitude, location.longitude)
         }
 
     private fun ConditionDto.toDomain(): AppCondition =
@@ -102,7 +123,27 @@ class AppAutomationMapper {
                 AppCondition.Location(GeoPoint(latitude, longitude), radiusMeters, PlacePresence.valueOf(presence))
             is ConditionDto.Wifi -> AppCondition.Wifi(ssid, connected)
             is ConditionDto.Device ->
-                AppCondition.DeviceState(deviceId, deviceName, DeviceStateKind.valueOf(kind), DeviceStateCheck.valueOf(check), value)
+                AppCondition.DeviceState(
+                    devices = listOf(DeviceRef(deviceId, deviceName)) + more.map { DeviceRef(it.id, it.name) },
+                    kind = DeviceStateKind.valueOf(kind),
+                    check = DeviceStateCheck.valueOf(check),
+                    value = value,
+                    match = DeviceMatch.valueOf(match),
+                )
+            is ConditionDto.Holiday ->
+                AppCondition.Holiday(
+                    calendar = HolidayCalendar.valueOf(calendar),
+                    isHoliday = isHoliday,
+                    includeOptional = includeOptional,
+                    extraDays = extraDays.mapTo(mutableSetOf()) { MonthDay.of(it / 100, it % 100) },
+                )
+            is ConditionDto.Weather ->
+                AppCondition.Weather(
+                    WeatherMeasure.valueOf(measure),
+                    Comparison.valueOf(comparison),
+                    value,
+                    GeoPoint(latitude, longitude),
+                )
         }
 
     /** Days as ISO numbers, Monday 1 to Sunday 7, in order. */
@@ -227,6 +268,11 @@ internal sealed interface ConditionDto {
         val connected: Boolean,
     ) : ConditionDto
 
+    /**
+     * [deviceId] and [deviceName] are the first device, as they were when a condition had only
+     * one; any further devices are in [more]. Rows from back then have no [match], which makes
+     * no difference with a single device.
+     */
     @Serializable
     @SerialName("device")
     data class Device(
@@ -235,8 +281,36 @@ internal sealed interface ConditionDto {
         val kind: String,
         val check: String,
         val value: Double? = null,
+        val more: List<DeviceRefDto> = emptyList(),
+        val match: String = "ANY",
+    ) : ConditionDto
+
+    /** [extraDays] are month * 100 + day: 624 is 24 June. */
+    @Serializable
+    @SerialName("holiday")
+    data class Holiday(
+        val calendar: String,
+        val isHoliday: Boolean,
+        val includeOptional: Boolean = false,
+        val extraDays: List<Int> = emptyList(),
+    ) : ConditionDto
+
+    @Serializable
+    @SerialName("weather")
+    data class Weather(
+        val measure: String,
+        val comparison: String,
+        val value: Double,
+        val latitude: Double,
+        val longitude: Double,
     ) : ConditionDto
 }
+
+@Serializable
+internal data class DeviceRefDto(
+    val id: Int,
+    val name: String,
+)
 
 @Serializable
 internal sealed interface ActionDto {

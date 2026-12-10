@@ -23,6 +23,7 @@ import com.neteinstein.donaclone.core.data.update.UpdateInstallerImpl
 import com.neteinstein.donaclone.core.data.update.UpdateRepositoryImpl
 import com.neteinstein.donaclone.core.data.user.RoleRepositoryImpl
 import com.neteinstein.donaclone.core.data.user.UserRepositoryImpl
+import com.neteinstein.donaclone.core.data.weather.WeatherRepositoryImpl
 import com.neteinstein.donaclone.core.domain.repository.ActionConfirmationRepository
 import com.neteinstein.donaclone.core.domain.repository.AmbienceRepository
 import com.neteinstein.donaclone.core.domain.repository.AppAutomationRepository
@@ -44,6 +45,7 @@ import com.neteinstein.donaclone.core.domain.repository.ThemeRepository
 import com.neteinstein.donaclone.core.domain.repository.UpdateInstaller
 import com.neteinstein.donaclone.core.domain.repository.UpdateRepository
 import com.neteinstein.donaclone.core.domain.repository.UserRepository
+import com.neteinstein.donaclone.core.domain.repository.WeatherRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -94,6 +96,7 @@ val dataModule =
             )
         }
         single<UpdateInstaller> { UpdateInstallerImpl(context = get()) }
+        single<WeatherRepository> { WeatherRepositoryImpl(api = get()) }
         single { AppAutomationMapper() }
         single<AppAutomationRepository> { AppAutomationRepositoryImpl(dao = get(), mapper = get()) }
     }

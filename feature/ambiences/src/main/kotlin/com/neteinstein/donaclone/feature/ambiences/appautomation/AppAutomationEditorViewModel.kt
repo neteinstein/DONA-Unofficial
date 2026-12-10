@@ -9,9 +9,11 @@ import com.neteinstein.donaclone.core.domain.usecase.GetAmbiencesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetAppAutomationUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetCurrentLocationUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetCurrentSessionUseCase
+import com.neteinstein.donaclone.core.domain.usecase.GetCurrentWeatherUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetCurrentWifiSsidUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetDevicesUseCase
 import com.neteinstein.donaclone.core.domain.usecase.GetNextTriggerTimeUseCase
+import com.neteinstein.donaclone.core.domain.usecase.GetRoomsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.ObserveAutomationIconsUseCase
 import com.neteinstein.donaclone.core.domain.usecase.RunAppAutomationUseCase
 import com.neteinstein.donaclone.core.domain.usecase.SaveAppAutomationUseCase
@@ -24,6 +26,7 @@ import com.neteinstein.donaclone.core.model.AppCondition
 import com.neteinstein.donaclone.core.model.AppTrigger
 import com.neteinstein.donaclone.core.model.AutomationIcon
 import com.neteinstein.donaclone.core.model.AutomationRef
+import com.neteinstein.donaclone.core.model.CurrentWeather
 import com.neteinstein.donaclone.core.model.Device
 import com.neteinstein.donaclone.core.model.GeoPoint
 import com.neteinstein.donaclone.core.model.LocationTransition
@@ -68,12 +71,20 @@ data class AppAutomationEditorUiState(
     /** All must hold when the trigger fires. */
     val conditions: List<AppCondition> = emptyList(),
     val actions: List<AppAction> = emptyList(),
+    /** Ask on the phone before sending the actions, rather than sending them straight away. */
+    val askFirst: Boolean = false,
     /** What an action can be: the hub's controllable devices and its scenes. */
     val devices: List<Device> = emptyList(),
     val scenes: List<Ambience> = emptyList(),
     /** What a condition can check: every device with a state, sensors included. */
     val conditionDevices: List<Device> = emptyList(),
+    /** The house's rooms by id, to list devices under the room they're in. */
+    val roomNames: Map<Int, String> = emptyMap(),
     val pickerError: String? = null,
+    /** The weather at [place] just now, to set a weather condition's threshold against. */
+    val weather: CurrentWeather? = null,
+    val isLoadingWeather: Boolean = false,
+    val weatherError: String? = null,
     val isLocating: Boolean = false,
     val isSaving: Boolean = false,
     val isRunning: Boolean = false,
@@ -116,10 +127,12 @@ class AppAutomationEditorViewModel(
     private val runAppAutomation: RunAppAutomationUseCase,
     private val syncAppAutomations: SyncAppAutomationsUseCase,
     private val getDevices: GetDevicesUseCase,
+    private val getRooms: GetRoomsUseCase,
     private val getAmbiences: GetAmbiencesUseCase,
     private val getCurrentSession: GetCurrentSessionUseCase,
     private val getCurrentLocation: GetCurrentLocationUseCase,
     private val getCurrentWifiSsid: GetCurrentWifiSsidUseCase,
+    private val getCurrentWeather: GetCurrentWeatherUseCase,
     private val getNextTriggerTime: GetNextTriggerTimeUseCase,
     private val observeAutomationIcons: ObserveAutomationIconsUseCase,
     private val setAutomationIcon: SetAutomationIconUseCase,
@@ -175,6 +188,8 @@ class AppAutomationEditorViewModel(
 
     fun setEnabled(enabled: Boolean) = edit { it.copy(enabled = enabled) }
 
+    fun setAskFirst(askFirst: Boolean) = edit { it.copy(askFirst = askFirst) }
+
     fun addAction(action: AppAction) = edit { it.copy(actions = it.actions + action) }
 
     fun removeAction(index: Int) = edit { it.copy(actions = it.actions.filterIndexed { i, _ -> i != index }) }
@@ -192,6 +207,25 @@ class AppAutomationEditorViewModel(
                     conditions = if (location == null) it.conditions else it.conditions.map { condition -> condition.at(location) },
                     message = if (location == null) "Couldn't get your location. Is location turned on?" else null,
                 )
+            }
+            // What was shown was the weather somewhere else.
+            if (location != null && _uiState.value.weather != null) loadWeather()
+        }
+    }
+
+    /** Looks up the weather at the automation's place, for the weather condition's form. */
+    fun loadWeather() {
+        val place = _uiState.value.place ?: return
+        if (_uiState.value.isLoadingWeather) return
+        edit { it.copy(isLoadingWeather = true, weatherError = null) }
+        viewModelScope.launch {
+            val result = getCurrentWeather(place)
+            edit {
+                when (result) {
+                    is DonaResult.Success -> it.copy(isLoadingWeather = false, weather = result.data)
+                    is DonaResult.Error ->
+                        it.copy(isLoadingWeather = false, weatherError = result.failure.message ?: "Couldn't get the weather")
+                }
             }
         }
     }
@@ -240,14 +274,14 @@ class AppAutomationEditorViewModel(
         }
     }
 
-    /** Sends the actions now, as they stand in the editor, without waiting for the trigger and
-     * without checking the conditions. */
+    /** Sends the actions now, as they stand in the editor, without waiting for the trigger,
+     * without checking the conditions and without asking first. */
     fun runNow() {
         val state = _uiState.value
         val automation = state.toAutomation() ?: return edit { it.copy(message = state.missing) }
         edit { it.copy(isRunning = true) }
         viewModelScope.launch {
-            val result = runAppAutomation(automation, checkConditions = false)
+            val result = runAppAutomation(automation, requestedByUser = true)
             edit {
                 it.copy(
                     isRunning = false,
@@ -268,11 +302,14 @@ class AppAutomationEditorViewModel(
     private suspend fun loadPickerOptions() {
         val devices = getDevices()
         val scenes = getAmbiences()
+        // Only for grouping the device lists: without them, the devices are simply not grouped.
+        val rooms = (getRooms() as? DonaResult.Success)?.data.orEmpty()
         edit {
             val allDevices = (devices as? DonaResult.Success)?.data.orEmpty()
             it.copy(
                 devices = allDevices.filter(::isControllable),
                 conditionDevices = allDevices.filter { device -> AppConditions.kindOf(device) != null },
+                roomNames = rooms.associate { room -> room.id to room.name },
                 scenes = (scenes as? DonaResult.Success)?.data.orEmpty(),
                 pickerError =
                     ((devices as? DonaResult.Error) ?: (scenes as? DonaResult.Error))
@@ -292,6 +329,7 @@ class AppAutomationEditorViewModel(
             trigger = trigger,
             conditions = conditions,
             actions = actions,
+            askFirst = askFirst,
         )
     }
 
@@ -316,6 +354,7 @@ class AppAutomationEditorViewModel(
                 houseName = houseName,
                 conditions = conditions,
                 actions = actions,
+                askFirst = askFirst,
                 place = conditions.firstNotNullOfOrNull { it.place },
             )
         return when (val trigger = trigger) {
@@ -368,6 +407,7 @@ internal val AppCondition.place: GeoPoint?
         when (this) {
             is AppCondition.Sun -> location
             is AppCondition.Location -> center
+            is AppCondition.Weather -> location
             else -> null
         }
 
@@ -376,5 +416,6 @@ internal fun AppCondition.at(place: GeoPoint): AppCondition =
     when (this) {
         is AppCondition.Sun -> copy(location = place)
         is AppCondition.Location -> copy(center = place)
+        is AppCondition.Weather -> copy(location = place)
         else -> this
     }

@@ -28,6 +28,10 @@
         <receiver
             android:name=".wifi.WifiChangeReceiver"
             android:exported="false" />
+        <!-- The yes / not now buttons on an automation's "run it?" notification. -->
+        <receiver
+            android:name=".run.AppAutomationAnswerReceiver"
+            android:exported="false" />
         <!-- All of these are exempt from Android 8+'s implicit-broadcast limits, and the system
              delivers them to non-exported receivers. -->
         <receiver
