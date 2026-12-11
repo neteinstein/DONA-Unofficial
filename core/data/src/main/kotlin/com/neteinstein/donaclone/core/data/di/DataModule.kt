@@ -18,6 +18,7 @@ import com.neteinstein.donaclone.core.data.mapper.HouseMapper
 import com.neteinstein.donaclone.core.data.motion.DeviceMotionRepositoryImpl
 import com.neteinstein.donaclone.core.data.roomsdisplay.RoomsDisplayRepositoryImpl
 import com.neteinstein.donaclone.core.data.shutterinversion.ShutterInversionRepositoryImpl
+import com.neteinstein.donaclone.core.data.shutterlimits.ShutterLimitsRepositoryImpl
 import com.neteinstein.donaclone.core.data.theme.ThemeRepositoryImpl
 import com.neteinstein.donaclone.core.data.update.UpdateInstallerImpl
 import com.neteinstein.donaclone.core.data.update.UpdateRepositoryImpl
@@ -41,6 +42,7 @@ import com.neteinstein.donaclone.core.domain.repository.HouseRepository
 import com.neteinstein.donaclone.core.domain.repository.RoleRepository
 import com.neteinstein.donaclone.core.domain.repository.RoomsDisplayRepository
 import com.neteinstein.donaclone.core.domain.repository.ShutterInversionRepository
+import com.neteinstein.donaclone.core.domain.repository.ShutterLimitsRepository
 import com.neteinstein.donaclone.core.domain.repository.ThemeRepository
 import com.neteinstein.donaclone.core.domain.repository.UpdateInstaller
 import com.neteinstein.donaclone.core.domain.repository.UpdateRepository
@@ -67,7 +69,9 @@ val dataModule =
                 applicationScope = get(named("applicationScope")),
             )
         }
-        single<DeviceRepository> { DeviceRepositoryImpl(api = get(), shutterInversion = get()) }
+        single<DeviceRepository> {
+            DeviceRepositoryImpl(api = get(), shutterInversion = get(), shutterLimits = get(), clock = get())
+        }
         single<DeviceMotionRepository> { DeviceMotionRepositoryImpl() }
         single<AmbienceRepository> { AmbienceRepositoryImpl(api = get(), shutterInversion = get()) }
         single<AuditLogRepository> { AuditLogRepositoryImpl(api = get()) }
@@ -85,6 +89,9 @@ val dataModule =
         }
         single<ShutterInversionRepository> {
             ShutterInversionRepositoryImpl(preferences = get(), houseRepository = get())
+        }
+        single<ShutterLimitsRepository> {
+            ShutterLimitsRepositoryImpl(preferences = get(), houseRepository = get())
         }
         single<ConnectivityRepository> { ConnectivityRepositoryImpl(observer = get()) }
         single<FarFromHouseConfirmationRepository> { FarFromHouseConfirmationRepositoryImpl() }
