@@ -21,7 +21,9 @@ account, and no telemetry involved.
   locks/sirens/chimes, and read-only sensors), with live updates when a physical
   switch or sensor changes state.
 - Lets you control switches, dimmers and shutters, and fire momentary
-  outputs (locks, sirens, chimes).
+  outputs (locks, sirens, chimes). Blinds limited so they never close or open all
+  the way are learned from use: once one stops short of an end, that position
+  reads as fully closed (or open) from then on.
 - Lists and triggers "Scenarios" (scenes/ambiences).
 - **Asks before acting from far away.** When a house is added, the app asks whether
   you're there and, if so, saves its location (which also asks for the phone's location

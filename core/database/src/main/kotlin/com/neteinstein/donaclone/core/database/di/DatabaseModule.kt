@@ -11,6 +11,7 @@ import com.neteinstein.donaclone.core.database.prefs.DebugPreferences
 import com.neteinstein.donaclone.core.database.prefs.RoomsDisplayPreferences
 import com.neteinstein.donaclone.core.database.prefs.SessionPreferences
 import com.neteinstein.donaclone.core.database.prefs.ShutterInversionPreferences
+import com.neteinstein.donaclone.core.database.prefs.ShutterLimitsPreferences
 import com.neteinstein.donaclone.core.database.prefs.ThemePreferences
 import com.neteinstein.donaclone.core.database.security.CredentialCipher
 import org.koin.android.ext.koin.androidContext
@@ -35,6 +36,7 @@ val databaseModule =
         single { ActionConfirmationPreferences(androidContext().sessionDataStore) }
         single { RoomsDisplayPreferences(androidContext().sessionDataStore) }
         single { ShutterInversionPreferences(androidContext().sessionDataStore) }
+        single { ShutterLimitsPreferences(androidContext().sessionDataStore) }
         single { AutomationIconPreferences(androidContext().sessionDataStore) }
         single { CredentialCipher() }
     }
